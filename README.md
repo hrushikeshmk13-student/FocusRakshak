@@ -12,7 +12,7 @@ A Chrome/Edge extension (Manifest V3, unpacked) that:
 - keeps a **local journal** of what pulled you away;
 - optionally **syncs to a Google Sheet** so a weekly analysis can read it.
 
-Current version: **7.10** (shown in the popup title and journal footer).
+Current version: **7.11** (shown in the popup title and journal footer).
 
 > There is a separate Android build of this project. It is **not** covered by this
 > document.
@@ -206,6 +206,12 @@ Watched time counts only while the `<video>` is actually playing and the tab is
 visible, and is persisted per video ID per day (`videoDaily`), so refreshing does
 not reset the budget. When a budget is exhausted the block card shows the reason
 and a *Back to study* button.
+
+Classification runs **every tick**, not once. YouTube is a single-page app, so the
+title and description arrive *after* the video ID changes; classifying on the ID
+change alone would judge the previous video's text. A verdict can only be
+**upgraded** (fun → learning → educational), never downgraded, and the upgrade is
+persisted.
 
 Separately, *Hide the recommendations sidebar* removes YouTube's right-hand rail
 (`#secondary`) on watch pages and lets the player take the full width. That rail

@@ -38,7 +38,7 @@ const DEFAULTS = {
   moderateDailyMinutes: 15,
   eduChannels: ["organic chemistry tutor", "khan academy", "professor dave", "3blue1brown", "mit opencourseware", "crash course", "physics wallah", "unacademy", "byju", "vedantu"],
   moderateChannels: ["upgrad", "groww", "think school", "wings", "getsetfly", "get set fly"],
-  eduKeywords: ["lecture", "tutorial", "explained", "explains", "derivation", "theorem", "problem set", "class 11", "class 12", "jee", "neet", "chemistry", "physics", "mathematics", "calculus", "revision", "syllabus", "exam", "proof", "equation", "organic chemistry", "molecular", "geometry", "theory", "atom", "bond", "reaction", "thermodynamics", "electrostatics", "mechanics", "optics", "waves", "algebra", "trigonometry", "probability", "statistics", "biology", "genetics", "dna", "cell", "computer science", "algorithm", "programming", "data structure", "economics", "geography", "grammar", "kinematics", "integration", "differentiation", "numerical", "formula"],
+  eduKeywords: ["lecture", "tutorial", "explained", "explains", "derivation", "theorem", "problem set", "class 11", "class 12", "jee", "neet", "chemistry", "physics", "mathematics", "calculus", "revision", "syllabus", "exam", "proof", "equation", "organic chemistry", "vsepr", "chemical", "explanation", "motion", "molecular", "geometry", "theory", "atom", "bond", "reaction", "thermodynamics", "electrostatics", "mechanics", "optics", "waves", "algebra", "trigonometry", "probability", "statistics", "biology", "genetics", "dna", "cell", "computer science", "algorithm", "programming", "data structure", "economics", "geography", "grammar", "kinematics", "integration", "differentiation", "numerical", "formula"],
   funKeywords: ["prank", "vlog", "reaction", "funny", "meme", "comedy", "challenge", "gameplay", "unboxing", "roast", "song", "movie", "trailer", "web series", "standup", "gaming", "music video", "highlights", "status", "dance", "cricket", "football", "pubg", "freefire", "vlogmas"]
 };
 
@@ -284,24 +284,38 @@ function ensureVideoDaily() {
     videoDaily = { day: todayKey(), moderateSeconds: 0, byId: {} };
 }
 
+// Category ordering: a later, better-informed pass may upgrade a verdict but never
+// downgrade it. YouTube is a SPA, so title/description arrive after the video ID.
+const CAT_RANK = { fun: 1, moderate: 2, edu: 3 };
+const betterCat = (a, b) => ((CAT_RANK[b] || 0) > (CAT_RANK[a] || 0) ? b : a);
+
 function videoGuard() {
   const vid = currentVideoId();
   if (!vid) return;
 
   const meta = readVideoMeta();
-  if (!meta.channel) return; // wait until the channel name is in the DOM
+  const hasTitle = !!meta.title && meta.title !== "YouTube";
+  if (!hasTitle && !meta.channel) return; // page not ready yet
 
   ensureVideoDaily();
+
+  const computed = classifyVideo(meta);
 
   if (videoState.id !== vid) {
     const saved = videoDaily.byId[vid];
     videoState = {
       id: vid,
-      category: saved && saved.category ? saved.category : classifyVideo(meta),
-      watched: saved ? saved.watched || 0 : 0
+      category: saved && saved.category ? saved.category : computed,
+      watched: saved ? saved.watched || 0 : 0,
+      channel: meta.channel
     };
     videoDaily.byId[vid] = { category: videoState.category, watched: videoState.watched };
-    videoState.channel = meta.channel;
+  } else {
+    const before = videoState.category;
+    videoState.category = betterCat(videoState.category, computed);
+    if (meta.channel) videoState.channel = meta.channel;
+    if (videoDaily.byId[vid]) videoDaily.byId[vid].category = videoState.category;
+    if (videoState.category !== before) chrome.storage.local.set({ videoDaily });
   }
 
   if (videoState.category === "edu") {
