@@ -26,10 +26,10 @@ const DEFAULTS = {
   funMinutes: 2,
   moderateMinutes: 7,
   moderateDailyMinutes: 15,
-  eduChannels: ["organic chemistry tutor", "khan academy", "3blue1brown", "mit opencourseware", "crash course", "physics wallah"],
+  eduChannels: ["organic chemistry tutor", "khan academy", "professor dave", "3blue1brown", "mit opencourseware", "crash course", "physics wallah", "unacademy", "byju", "vedantu"],
   moderateChannels: ["upgrad", "groww", "think school", "wings", "getsetfly", "get set fly"],
-  eduKeywords: ["lecture", "tutorial", "explained", "derivation", "theorem", "problem set", "class 11", "class 12", "jee", "neet", "chemistry", "physics", "mathematics", "calculus", "revision", "syllabus", "exam", "proof", "equation", "organic chemistry"],
-  funKeywords: ["prank", "vlog", "reaction", "funny", "meme", "comedy", "challenge", "gameplay", "unboxing", "roast", "song", "movie", "trailer", "web series", "standup", "gaming"]
+  eduKeywords: ["lecture", "tutorial", "explained", "explains", "derivation", "theorem", "problem set", "class 11", "class 12", "jee", "neet", "chemistry", "physics", "mathematics", "calculus", "revision", "syllabus", "exam", "proof", "equation", "organic chemistry", "molecular", "geometry", "theory", "atom", "bond", "reaction", "thermodynamics", "electrostatics", "mechanics", "optics", "waves", "algebra", "trigonometry", "probability", "statistics", "biology", "genetics", "dna", "cell", "computer science", "algorithm", "programming", "data structure", "economics", "geography", "grammar", "kinematics", "integration", "differentiation", "numerical", "formula"],
+  funKeywords: ["prank", "vlog", "reaction", "funny", "meme", "comedy", "challenge", "gameplay", "unboxing", "roast", "song", "movie", "trailer", "web series", "standup", "gaming", "music video", "highlights", "status", "dance", "cricket", "football", "pubg", "freefire", "vlogmas"]
 };
 
 const $ = (id) => document.getElementById(id);

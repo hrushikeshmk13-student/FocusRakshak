@@ -12,7 +12,7 @@ A Chrome/Edge extension (Manifest V3, unpacked) that:
 - keeps a **local journal** of what pulled you away;
 - optionally **syncs to a Google Sheet** so a weekly analysis can read it.
 
-Current version: **7.9** (shown in the popup title and journal footer).
+Current version: **7.10** (shown in the popup title and journal footer).
 
 > There is a separate Android build of this project. It is **not** covered by this
 > document.
@@ -197,9 +197,10 @@ video into one of three buckets:
 
 | Bucket | How it is detected | Budget |
 |---|---|---|
-| **Educational** | channel in *Never-block channels*, or ≥2 educational keywords and zero entertainment keywords | never blocked |
+| **Educational** | channel in *Never-block channels*, ≥2 educational keywords not outscored by entertainment ones, or a teaching-style channel name (`explains`, `academy`, `lectures`, `physics`, …) | never blocked |
 | **Learning** | channel in *Learning channels*, or exactly 1 educational keyword | **7 min** per video, plus **15 min** per day across learning videos |
-| **Entertainment** | everything else, or entertainment keywords outscoring educational ones | **2 min** per video |
+| **Entertainment** | entertainment keywords outscoring educational ones | **2 min** per video |
+| **Unclassified** | nothing matched | falls back to **learning** (7 min) |
 
 Watched time counts only while the `<video>` is actually playing and the tab is
 visible, and is persisted per video ID per day (`videoDaily`), so refreshing does
@@ -214,7 +215,12 @@ your attention than any timer.
 **This is heuristic, not comprehension.** The extension has no model and no
 backend; it cannot tell that a video is educational if the channel and the
 title/description do not say so. If a channel is misclassified, add it to one of
-the two channel lists — a channel match always wins over keyword scoring.
+the two channel lists — a channel match always wins over keyword scoring. The block
+card also has an **Allow this channel** button that adds the channel to the
+never-block list and releases the current video in one click.
+
+The unclassified default was changed from *entertainment* to *learning*: a wrong
+7-minute pass is far less harmful than blocking a genuine lecture at 2 minutes.
 
 ## 7. Pomodoro nudge
 

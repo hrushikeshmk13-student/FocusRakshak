@@ -36,10 +36,10 @@ const DEFAULTS = {
   funMinutes: 2,
   moderateMinutes: 7,
   moderateDailyMinutes: 15,
-  eduChannels: ["organic chemistry tutor", "khan academy", "3blue1brown", "mit opencourseware", "crash course", "physics wallah"],
+  eduChannels: ["organic chemistry tutor", "khan academy", "professor dave", "3blue1brown", "mit opencourseware", "crash course", "physics wallah", "unacademy", "byju", "vedantu"],
   moderateChannels: ["upgrad", "groww", "think school", "wings", "getsetfly", "get set fly"],
-  eduKeywords: ["lecture", "tutorial", "explained", "derivation", "theorem", "problem set", "class 11", "class 12", "jee", "neet", "chemistry", "physics", "mathematics", "calculus", "revision", "syllabus", "exam", "proof", "equation", "organic chemistry"],
-  funKeywords: ["prank", "vlog", "reaction", "funny", "meme", "comedy", "challenge", "gameplay", "unboxing", "roast", "song", "movie", "trailer", "web series", "standup", "gaming"]
+  eduKeywords: ["lecture", "tutorial", "explained", "explains", "derivation", "theorem", "problem set", "class 11", "class 12", "jee", "neet", "chemistry", "physics", "mathematics", "calculus", "revision", "syllabus", "exam", "proof", "equation", "organic chemistry", "molecular", "geometry", "theory", "atom", "bond", "reaction", "thermodynamics", "electrostatics", "mechanics", "optics", "waves", "algebra", "trigonometry", "probability", "statistics", "biology", "genetics", "dna", "cell", "computer science", "algorithm", "programming", "data structure", "economics", "geography", "grammar", "kinematics", "integration", "differentiation", "numerical", "formula"],
+  funKeywords: ["prank", "vlog", "reaction", "funny", "meme", "comedy", "challenge", "gameplay", "unboxing", "roast", "song", "movie", "trailer", "web series", "standup", "gaming", "music video", "highlights", "status", "dance", "cricket", "football", "pubg", "freefire", "vlogmas"]
 };
 
 let settings = { ...DEFAULTS };
@@ -253,20 +253,30 @@ function readVideoMeta() {
   return { channel, title, desc };
 }
 
+// Channel names that strongly imply teaching. Used when the title gives nothing.
+const CHANNEL_EDU_HINTS = ["explains", "academy", "lectures", "tutorials", "education", "school", "classes", "study", "physics", "chemistry", "math", "biology", "science", "professor"];
+
 function classifyVideo(meta) {
   const ch = meta.channel.toLowerCase();
   const text = (meta.title + " " + meta.desc).toLowerCase();
   const chHas = (list) => (list || []).some((k) => k && ch.includes(String(k).toLowerCase()));
+
   if (chHas(settings.eduChannels)) return "edu";
   if (chHas(settings.moderateChannels)) return "moderate";
+
   const count = (list) =>
     (list || []).filter((k) => k && text.includes(String(k).toLowerCase())).length;
   const edu = count(settings.eduKeywords);
   const fun = count(settings.funKeywords);
-  if (edu >= 2 && fun === 0) return "edu";
-  if (fun > edu) return "fun";
-  if (edu >= 1) return "moderate";
-  return "fun";
+
+  if (fun >= 1 && fun > edu) return "fun";
+  if (edu >= 2) return "edu";
+  if (edu === 1) return "moderate";
+  if (CHANNEL_EDU_HINTS.some((h) => ch.includes(h))) return "edu";
+
+  // Unknown is treated as learning, not entertainment: a wrong 7-minute pass is
+  // far less harmful than blocking a genuine lecture at 2 minutes.
+  return "moderate";
 }
 
 function ensureVideoDaily() {
@@ -291,6 +301,7 @@ function videoGuard() {
       watched: saved ? saved.watched || 0 : 0
     };
     videoDaily.byId[vid] = { category: videoState.category, watched: videoState.watched };
+    videoState.channel = meta.channel;
   }
 
   if (videoState.category === "edu") {
@@ -318,29 +329,65 @@ function videoGuard() {
   const dailyLimit = Math.max(1, Number(settings.moderateDailyMinutes) || 15) * 60;
 
   if (videoState.category === "fun" && videoState.watched >= funLimit) {
-    showBlock(
+    blockVideo(
       "That's enough",
-      "Entertainment video limit reached (" + settings.funMinutes + " min). Back to study."
+      "Entertainment video limit reached (" + settings.funMinutes + " min). Back to study.",
+      meta.channel
     );
     return;
   }
   if (videoState.category === "moderate") {
     if (videoDaily.moderateSeconds >= dailyLimit) {
-      showBlock(
+      blockVideo(
         "Daily limit",
-        "You've used your " + settings.moderateDailyMinutes + " min of learning videos today."
+        "You've used your " + settings.moderateDailyMinutes + " min of learning videos today.",
+        meta.channel
       );
       return;
     }
     if (videoState.watched >= modLimit) {
-      showBlock(
+      blockVideo(
         "Pass used up",
-        "This video's " + settings.moderateMinutes + "-minute pass is finished."
+        "This video's " + settings.moderateMinutes + "-minute pass is finished.",
+        meta.channel
       );
       return;
     }
   }
   hideBlock();
+}
+
+function blockVideo(titleText, msgText, channel) {
+  showBlock(titleText, msgText);
+  addAllowChannelButton(channel);
+}
+
+// Lets you fix a misclassification in one click, straight from the block card.
+function addAllowChannelButton(channel) {
+  if (!blockEl || !channel) return;
+  if (blockEl.querySelector(".sg-allow-ch")) return;
+  const actions = blockEl.querySelector(".sg-actions");
+  if (!actions) return;
+
+  const b = document.createElement("button");
+  b.className = "sg-back sg-allow-ch";
+  b.textContent = "Allow this channel";
+  b.addEventListener("click", () => {
+    chrome.storage.sync.get({ eduChannels: [] }, (s) => {
+      const list = (s.eduChannels || []).slice();
+      if (!list.some((c) => String(c).toLowerCase() === channel.toLowerCase()))
+        list.push(channel);
+      chrome.storage.sync.set({ eduChannels: list }, () => {
+        if (videoState) videoState.category = "edu";
+        if (videoState && videoDaily && videoDaily.byId[videoState.id]) {
+          videoDaily.byId[videoState.id].category = "edu";
+          chrome.storage.local.set({ videoDaily });
+        }
+        hideBlock();
+      });
+    });
+  });
+  actions.append(b);
 }
 
 function applyYtSidebar() {

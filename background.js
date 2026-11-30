@@ -8,6 +8,27 @@ const DEFAULTS = {
   reminderText: "Quick reset \u2014 breathe, then back to focus."
 };
 
+/* ---------------- Settings migration ---------------- */
+// Stored lists shadow DEFAULTS, so an upgrade would otherwise keep the old, thin
+// keyword coverage. Merge the new entries into whatever is stored.
+const MIGRATE_LISTS = {
+  eduChannels: ["organic chemistry tutor", "khan academy", "professor dave", "3blue1brown", "mit opencourseware", "crash course", "physics wallah", "unacademy", "byju", "vedantu"],
+  eduKeywords: ["lecture", "tutorial", "explained", "explains", "derivation", "theorem", "problem set", "class 11", "class 12", "jee", "neet", "chemistry", "physics", "mathematics", "calculus", "revision", "syllabus", "exam", "proof", "equation", "organic chemistry", "molecular", "geometry", "theory", "atom", "bond", "reaction", "thermodynamics", "electrostatics", "mechanics", "optics", "waves", "algebra", "trigonometry", "probability", "statistics", "biology", "genetics", "dna", "cell", "computer science", "algorithm", "programming", "data structure", "economics", "geography", "grammar", "kinematics", "integration", "differentiation", "numerical", "formula"],
+  funKeywords: ["prank", "vlog", "reaction", "funny", "meme", "comedy", "challenge", "gameplay", "unboxing", "roast", "song", "movie", "trailer", "web series", "standup", "gaming", "music video", "highlights", "status", "dance", "cricket", "football", "pubg", "freefire", "vlogmas"]
+};
+
+chrome.runtime.onInstalled.addListener(async (details) => {
+  if (details.reason !== "update" && details.reason !== "install") return;
+  const cur = await chrome.storage.sync.get(Object.keys(MIGRATE_LISTS));
+  const next = {};
+  for (const key of Object.keys(MIGRATE_LISTS)) {
+    const existing = Array.isArray(cur[key]) ? cur[key] : [];
+    const merged = Array.from(new Set([...existing, ...MIGRATE_LISTS[key]]));
+    if (merged.length !== existing.length) next[key] = merged;
+  }
+  if (Object.keys(next).length) chrome.storage.sync.set(next);
+});
+
 /* ---------------- Pomodoro nudge ---------------- */
 
 async function schedule() {
