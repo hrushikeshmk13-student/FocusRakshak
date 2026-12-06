@@ -8,6 +8,13 @@ const DEFAULTS = {
   reminderText: "Quick reset \u2014 breathe, then back to focus."
 };
 
+/* ---------------- Report inbox ---------------- */
+// Where user reports are POSTed. Paste the Apps Script /exec URL of a deployment
+// whose REPORT_INBOX is your own address (see apps-script/Code.gs). While this
+// is empty the report page falls back to opening a pre-filled Gmail compose tab,
+// which needs no deployment at all.
+const REPORT_URL = "";
+
 /* ---------------- Settings migration ---------------- */
 // Stored lists shadow DEFAULTS, so an upgrade would otherwise keep the old, thin
 // keyword coverage. Merge the new entries into whatever is stored.
@@ -170,6 +177,41 @@ async function doSync(payload) {
   }
 }
 
+// Reports belong to the author, not to the user's own Sheet, so they use their
+// own endpoint and never read the sync URL.
+async function doReport(payload) {
+  const url = (REPORT_URL || "").trim();
+  if (!url) return { ok: false, error: "No report endpoint is configured." };
+
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload),
+      redirect: "follow"
+    });
+    const text = await res.text();
+
+    if (/<!doctype html|<html/i.test(text)) {
+      return {
+        ok: false,
+        error: "The report endpoint returned a sign-in page. Its deployment must be set to 'Anyone'."
+      };
+    }
+
+    let ok = res.ok;
+    try {
+      ok = ok && JSON.parse(text).ok === true;
+    } catch (e) {
+      /* keep res.ok if the body is not JSON */
+    }
+    if (!ok) return { ok: false, error: "The report endpoint replied but not with {ok:true}." };
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: "Request failed before any response: " + String(e) };
+  }
+}
+
 function record(result) {
   chrome.storage.local.set({ lastSync: { ...result, at: Date.now() } });
   return result;
@@ -213,6 +255,16 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       date: dateOf(Date.now()),
       ts: Date.now()
     }).then(sendResponse);
+    return true;
+  }
+
+  if (msg.type === "reportConfig") {
+    sendResponse({ url: (REPORT_URL || "").trim() });
+    return false;
+  }
+
+  if (msg.type === "report") {
+    doReport(msg.payload).then(sendResponse);
     return true;
   }
 

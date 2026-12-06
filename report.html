@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Report a problem &middot; FocusRakshak</title>
+    <style>
+      :root {
+        --cream: #fbf6ee;
+        --paper: #fffdf9;
+        --ink: #3a2f28;
+        --muted: #8a7a6d;
+        --amber: #b4763a;
+        --amber-2: #d98324;
+        --line: #ece2d5;
+        --ok: #3f7d58;
+        --field: #fffefb;
+      }
+      * { box-sizing: border-box; }
+      html, body { min-height: 100%; }
+      body {
+        margin: 0;
+        background: var(--cream);
+        color: var(--ink);
+        font: 16px/1.6 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 100vh;
+        padding: 32px 20px;
+        position: relative;
+        overflow-x: hidden;
+      }
+
+      /* ---------- drifting background ---------- */
+      .bg { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+      .blob {
+        position: absolute;
+        border-radius: 50%;
+        filter: blur(72px);
+        opacity: 0.55;
+        animation: drift 24s ease-in-out infinite;
+      }
+      .b1 { width: 520px; height: 520px; background: #f6d7a8; top: -160px; left: -140px; }
+      .b2 { width: 460px; height: 460px; background: #e8c7ae; bottom: -180px; right: -130px; animation-delay: -8s; }
+      .b3 { width: 400px; height: 400px; background: #f2e4c8; top: 42%; left: 52%; animation-delay: -15s; }
+      @keyframes drift {
+        0%, 100% { transform: translate(0, 0) scale(1); }
+        33% { transform: translate(46px, -34px) scale(1.09); }
+        66% { transform: translate(-34px, 28px) scale(0.94); }
+      }
+
+      /* ---------- card ---------- */
+      .card {
+        position: relative;
+        z-index: 1;
+        width: 100%;
+        max-width: 620px;
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 24px;
+        padding: 34px 32px 30px;
+        box-shadow: 0 30px 70px -30px rgba(58, 47, 40, 0.35), 0 2px 6px rgba(58, 47, 40, 0.04);
+        animation: cardIn 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+        overflow: hidden;
+      }
+      @keyframes cardIn {
+        from { opacity: 0; transform: translateY(26px) scale(0.975); }
+        to { opacity: 1; transform: none; }
+      }
+      .reveal {
+        opacity: 0;
+        transform: translateY(14px);
+        animation: riseIn 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+        animation-delay: var(--d, 0s);
+      }
+      @keyframes riseIn { to { opacity: 1; transform: none; } }
+
+      .mark {
+        width: 44px; height: 44px; border-radius: 13px;
+        background: linear-gradient(135deg, var(--amber), var(--amber-2));
+        display: grid; place-items: center;
+        box-shadow: 0 8px 20px -8px rgba(180, 118, 58, 0.8);
+        margin-bottom: 16px;
+      }
+      .mark svg { width: 22px; height: 22px; }
+      .mark svg path, .mark svg circle { animation: pulse 3s ease-in-out infinite; }
+      @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+
+      h1 {
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: 30px;
+        line-height: 1.2;
+        margin: 0 0 8px;
+        letter-spacing: -0.015em;
+      }
+      .lede { margin: 0 0 26px; color: var(--muted); font-size: 15px; }
+
+      label.lbl { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: 0 0 8px; }
+      .opt { font-weight: 400; color: var(--muted); }
+
+      /* ---------- segmented control ---------- */
+      .seg {
+        position: relative;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 4px;
+        background: #f3ead9;
+        border-radius: 15px;
+        padding: 5px;
+        margin-bottom: 24px;
+      }
+      .seg .pill {
+        position: absolute;
+        top: 5px; left: 5px;
+        height: calc(100% - 10px);
+        width: calc((100% - 10px) / 3);
+        border-radius: 11px;
+        background: #fff;
+        box-shadow: 0 3px 10px -2px rgba(58, 47, 40, 0.18);
+        transform: translateX(calc(var(--i, 0) * (100% + 4px)));
+        transition: transform 0.42s cubic-bezier(0.34, 1.4, 0.5, 1);
+      }
+      .seg button {
+        position: relative;
+        z-index: 1;
+        border: 0;
+        background: transparent;
+        font: 600 13.5px "Segoe UI", system-ui, sans-serif;
+        color: var(--muted);
+        padding: 10px 6px;
+        border-radius: 11px;
+        cursor: pointer;
+        transition: color 0.3s ease;
+      }
+      .seg button[aria-selected="true"] { color: var(--ink); }
+      .seg button:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+      /* ---------- fields ---------- */
+      .field { position: relative; margin-bottom: 22px; }
+      textarea, input[type="email"] {
+        width: 100%;
+        background: var(--field);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 14px 15px;
+        color: var(--ink);
+        font: 15px/1.55 "Segoe UI", system-ui, sans-serif;
+        transition: border-color 0.25s ease, box-shadow 0.3s ease, background 0.25s ease;
+        resize: vertical;
+      }
+      textarea { min-height: 132px; }
+      textarea::placeholder, input::placeholder { color: #b9ab9c; }
+      textarea:focus, input[type="email"]:focus {
+        outline: none;
+        border-color: var(--amber-2);
+        background: #fff;
+        box-shadow: 0 0 0 4px rgba(217, 131, 36, 0.14);
+      }
+      .count {
+        position: absolute; right: 12px; bottom: 10px;
+        font-size: 11.5px; color: #bfb0a1;
+        font-variant-numeric: tabular-nums;
+        transition: color 0.2s ease;
+      }
+      .count.warn { color: var(--amber-2); }
+
+      /* ---------- context strip ---------- */
+      .ctx {
+        display: flex; flex-wrap: wrap; gap: 6px;
+        margin: 0 0 22px;
+        font-size: 12px; color: var(--muted);
+        align-items: center;
+      }
+      .ctx .tag {
+        background: #f3ead9;
+        border-radius: 999px;
+        padding: 3px 10px;
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        font-size: 11.5px;
+      }
+
+      /* ---------- actions ---------- */
+      .actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+      .send {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 9px;
+        min-width: 168px;
+        padding: 14px 26px;
+        border: 0;
+        border-radius: 14px;
+        background: linear-gradient(135deg, var(--amber), var(--amber-2));
+        color: #fff;
+        font: 600 15px "Segoe UI", system-ui, sans-serif;
+        cursor: pointer;
+        overflow: hidden;
+        box-shadow: 0 12px 26px -12px rgba(180, 118, 58, 0.9);
+        transition: transform 0.2s cubic-bezier(0.34, 1.4, 0.5, 1), box-shadow 0.25s ease,
+          opacity 0.25s ease, min-width 0.35s ease, border-radius 0.35s ease, padding 0.35s ease;
+      }
+      .send::after {
+        content: "";
+        position: absolute; inset: 0;
+        background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.4) 50%, transparent 70%);
+        transform: translateX(-130%);
+      }
+      .send:hover:not(:disabled)::after { animation: sheen 0.85s ease; }
+      @keyframes sheen { to { transform: translateX(130%); } }
+      .send:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 16px 30px -12px rgba(180, 118, 58, 1); }
+      .send:active:not(:disabled) { transform: translateY(0) scale(0.985); }
+      .send:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
+      .send .arrow { transition: transform 0.3s cubic-bezier(0.34, 1.4, 0.5, 1); }
+      .send:hover:not(:disabled) .arrow { transform: translateX(4px); }
+
+      .send.sending { min-width: 56px; padding: 14px; border-radius: 50%; pointer-events: none; }
+      .send.sending .label, .send.sending .arrow { opacity: 0; }
+      .spinner {
+        position: absolute;
+        width: 20px; height: 20px;
+        border: 2.5px solid rgba(255, 255, 255, 0.35);
+        border-top-color: #fff;
+        border-radius: 50%;
+        opacity: 0;
+        transition: opacity 0.2s ease;
+      }
+      .send.sending .spinner { opacity: 1; animation: spin 0.75s linear infinite; }
+      @keyframes spin { to { transform: rotate(360deg); } }
+
+      .fallback {
+        border: 0; background: none; padding: 0;
+        color: var(--muted); font: 13px "Segoe UI", system-ui, sans-serif;
+        text-decoration: underline; text-underline-offset: 3px;
+        cursor: pointer; transition: color 0.2s ease;
+      }
+      .fallback:hover { color: var(--amber); }
+
+      .hint { margin: 14px 0 0; font-size: 12px; color: #b3a496; }
+      .err {
+        margin: 14px 0 0;
+        font-size: 13px;
+        color: #a4462f;
+        background: #fdeee8;
+        border: 1px solid #f6d5c8;
+        border-radius: 10px;
+        padding: 10px 12px;
+        display: none;
+      }
+      .err.on { display: block; animation: shake 0.5s cubic-bezier(0.36, 0.07, 0.19, 0.97); }
+      @keyframes shake {
+        10%, 90% { transform: translateX(-2px); }
+        20%, 80% { transform: translateX(4px); }
+        30%, 50%, 70% { transform: translateX(-6px); }
+        40%, 60% { transform: translateX(6px); }
+      }
+
+      /* ---------- success ---------- */
+      .done { display: none; text-align: center; padding: 18px 4px 8px; }
+      .done.on { display: block; }
+      .tick {
+        width: 78px; height: 78px;
+        margin: 6px auto 20px;
+        border-radius: 50%;
+        background: #eaf3ed;
+        display: grid; place-items: center;
+        animation: pop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+      }
+      @keyframes pop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+      .tick svg { width: 40px; height: 40px; }
+      .tick path {
+        stroke: var(--ok);
+        stroke-width: 3.2;
+        fill: none;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-dasharray: 44;
+        stroke-dashoffset: 44;
+        animation: draw 0.5s 0.22s cubic-bezier(0.65, 0, 0.35, 1) forwards;
+      }
+      @keyframes draw { to { stroke-dashoffset: 0; } }
+      .done h2 {
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: 24px; margin: 0 0 8px;
+      }
+      .done p { margin: 0 0 22px; color: var(--muted); font-size: 15px; }
+      .again {
+        border: 1px solid var(--line);
+        background: #fff;
+        color: var(--ink);
+        border-radius: 12px;
+        padding: 11px 20px;
+        font: 600 14px "Segoe UI", system-ui, sans-serif;
+        cursor: pointer;
+        transition: border-color 0.2s ease, transform 0.2s ease;
+      }
+      .again:hover { border-color: var(--amber-2); transform: translateY(-1px); }
+
+      /* confetti */
+      .confetti { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+      .confetti i {
+        position: absolute;
+        top: 34%; left: 50%;
+        width: 9px; height: 14px;
+        border-radius: 2px;
+        opacity: 0;
+        animation: burst 1.15s cubic-bezier(0.15, 0.7, 0.3, 1) forwards;
+      }
+      @keyframes burst {
+        0% { opacity: 1; transform: translate(-50%, 0) rotate(0deg) scale(0.5); }
+        70% { opacity: 1; }
+        100% { opacity: 0; transform: translate(var(--x), var(--y)) rotate(var(--r)) scale(1.05); }
+      }
+
+      @media (max-width: 520px) {
+        body { padding: 16px 14px; align-items: flex-start; }
+        .card { padding: 26px 20px 24px; border-radius: 20px; }
+        h1 { font-size: 25px; }
+        .seg button { font-size: 11.5px; padding: 10px 2px; white-space: nowrap; }
+        .send { width: 100%; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after {
+          animation-duration: 0.001ms !important;
+          animation-iteration-count: 1 !important;
+          transition-duration: 0.001ms !important;
+        }
+        .reveal, .card { opacity: 1; transform: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="bg" aria-hidden="true">
+      <span class="blob b1"></span>
+      <span class="blob b2"></span>
+      <span class="blob b3"></span>
+    </div>
+
+    <main class="card">
+      <form id="form" novalidate>
+        <div class="reveal" style="--d: 0.05s">
+          <div class="mark">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 8v5" />
+              <path d="M12 16.2v.2" />
+            </svg>
+          </div>
+          <h1>Tell me what went wrong</h1>
+          <p class="lede">It goes straight to the person who built FocusRakshak. No account, no form service.</p>
+        </div>
+
+        <div class="reveal" style="--d: 0.13s">
+          <label class="lbl" id="kindLbl">What kind of report is this?</label>
+          <div class="seg" role="tablist" aria-labelledby="kindLbl">
+            <span class="pill" aria-hidden="true"></span>
+            <button type="button" role="tab" data-kind="bug" aria-selected="true">Something broke</button>
+            <button type="button" role="tab" data-kind="idea" aria-selected="false">An idea</button>
+            <button type="button" role="tab" data-kind="other" aria-selected="false">Something else</button>
+          </div>
+        </div>
+
+        <div class="reveal" style="--d: 0.21s">
+          <div class="field">
+            <label class="lbl" for="message">What happened?</label>
+            <textarea id="message" maxlength="2000" placeholder="The alert appeared twice, and the second time the Traction button stayed greyed out..."></textarea>
+            <span class="count" id="count">0 / 2000</span>
+          </div>
+        </div>
+
+        <div class="reveal" style="--d: 0.29s">
+          <div class="field">
+            <label class="lbl" for="email">Your email <span class="opt">&middot; optional, only if you want a reply</span></label>
+            <input id="email" type="email" placeholder="you@example.com" autocomplete="email" />
+          </div>
+        </div>
+
+        <div class="reveal" style="--d: 0.37s">
+          <div class="ctx" id="ctx" hidden>
+            <span>Attached automatically:</span>
+            <span class="tag" id="ctxVer"></span>
+            <span class="tag" id="ctxPlat"></span>
+          </div>
+        </div>
+
+        <div class="reveal" style="--d: 0.45s">
+          <div class="actions">
+            <button class="send" id="send" type="submit" disabled>
+              <span class="spinner" aria-hidden="true"></span>
+              <span class="label">Send report</span>
+              <svg class="arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h13" /><path d="m12 5 7 7-7 7" />
+              </svg>
+            </button>
+            <button class="fallback" id="fallback" type="button">Send from my own mail app instead</button>
+          </div>
+          <p class="hint">A report includes the message you write and the two tags above. Nothing else is collected.</p>
+          <div class="err" id="err" role="alert"></div>
+        </div>
+      </form>
+
+      <div class="done" id="done" role="status" aria-live="polite">
+        <div class="confetti" id="confetti" aria-hidden="true"></div>
+        <div class="tick">
+          <svg viewBox="0 0 48 48"><path d="M14 25.5 21 32.5 34.5 17" /></svg>
+        </div>
+        <h2 id="doneTitle">Report sent</h2>
+        <p id="doneMsg">Thank you &mdash; it landed in the inbox. If you left an email, you will get a reply.</p>
+        <button class="again" id="again" type="button">Send another</button>
+      </div>
+    </main>
+
+    <script src="report.js"></script>
+  </body>
+</html>

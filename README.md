@@ -32,10 +32,11 @@ Current version: **7.11** (shown in the popup title and journal footer).
 9. [Where data lives (and what syncs)](#9-where-data-lives-and-what-syncs)
 10. [Google Sheet sync](#10-google-sheet-sync)
 11. [Weekly analysis with Sarvam AI](#11-weekly-analysis-with-sarvam-ai)
-12. [Moving to a new device or account](#12-moving-to-a-new-device-or-account)
-13. [Troubleshooting](#13-troubleshooting)
-14. [Honest limits](#14-honest-limits)
-15. [File map](#15-file-map)
+12. [Reporting a problem](#12-reporting-a-problem)
+13. [Moving to a new device or account](#13-moving-to-a-new-device-or-account)
+14. [Troubleshooting](#14-troubleshooting)
+15. [Honest limits](#15-honest-limits)
+16. [File map](#16-file-map)
 
 ---
 
@@ -400,9 +401,34 @@ integration authorized on whichever account runs it.
 
 ---
 
-## 12. Moving to a new device or account
+## 12. Reporting a problem
 
-### 12.1 What carries
+The popup has a **Report a problem** button, and the alert card carries the same
+link. Both open `report.html`: a short form — what kind of report, what happened,
+and an optional email if you want a reply — with the extension version and your
+platform attached automatically. Nothing else is collected.
+
+There are two delivery paths, chosen on page load:
+
+| `REPORT_URL` in `background.js` | What the button does |
+| --- | --- |
+| empty (default) | Opens a pre-filled Gmail compose tab to `REPORT_EMAIL`. No setup. |
+| set | POSTs silently through the service worker; nothing opens. |
+
+**To receive reports silently**, open `apps-script/Code.gs`, set `REPORT_INBOX` to
+your address, deploy it as a Web app with access **Anyone**, then paste that
+`/exec` URL into `REPORT_URL` in `background.js`. Reports are mailed to you and
+also filed on a **Reports** tab, kept separate from the Log tab so the weekly
+analysis stays clean. The first send asks for the `MailApp` permission.
+
+The report form needs no `tabs` permission: the popup uses `window.open` on an
+extension URL.
+
+---
+
+## 13. Moving to a new device or account
+
+### 13.1 What carries
 
 | Thing | Carries automatically? | How to move it |
 |---|---|---|
@@ -418,7 +444,7 @@ integration authorized on whichever account runs it.
 > as your record). Adding Export/Import of settings + journal would reduce a
 > migration to: load unpacked → Import → paste webhook URL.
 
-### 12.2 Same Google account, new device
+### 13.2 Same Google account, new device
 
 1. Copy the `shorts-guard` folder to the new device (or unzip it there).
 2. `chrome://extensions` → Developer mode → **Load unpacked** → select the folder.
@@ -427,7 +453,7 @@ integration authorized on whichever account runs it.
 5. Reuse the **same** Sheet and the **same** `/exec` URL; paste it into the popup.
 6. The journal starts empty on this device (local store).
 
-### 12.3 Different Google account (and/or different Sarvam AI account)
+### 13.3 Different Google account (and/or different Sarvam AI account)
 
 1. Do §12.2 steps 1–3 on the new device.
 2. On the **new Google account**, create a fresh **Shorts Guard Log** sheet and
@@ -440,7 +466,7 @@ integration authorized on whichever account runs it.
    account and recreate the weekly job (§11).
 5. Re-enter settings on the new device.
 
-### 12.4 Two devices at once
+### 13.4 Two devices at once
 
 Both can run independently. If both point at the **same** Sheet, both append to the
 same `Log` tab — the analysis simply sees rows from both. They do not share
@@ -448,7 +474,7 @@ settings, journal, pass state or cooldowns; those are per-device local/sync data
 
 ---
 
-## 13. Troubleshooting
+## 14. Troubleshooting
 
 **Nothing lands in the Sheet.**
 - The **Sync webhook URL** is in the **popup**, not the journal page.
@@ -481,7 +507,7 @@ card if Chrome reset it after an update.
 
 ---
 
-## 14. Honest limits
+## 15. Honest limits
 
 - It is **friction, not a lock** — you can disable the extension at any time. It
   works because removing it is a deliberate act.
@@ -495,17 +521,19 @@ card if Chrome reset it after an update.
 
 ---
 
-## 15. File map
+## 16. File map
 
 ```
 manifest.json      MV3 manifest (storage, alarms, notifications, <all_urls>)
-background.js      service worker: Pomodoro alarm; Google Sheet POST transport
+background.js      service worker: Pomodoro alarm; Google Sheet POST transport;
+                   report transport
 content.js         page guard: triggers, alert, block card, targets, nudge
 styles.css         overlay + nudge styling
 popup.html/js      settings UI + sync test/backfill
 journal.html/js    the local journal
+report.html/js     user report form (animated) that mails the author
 icons/             extension + notification icons
 apps-script/
-  Code.gs          Google Sheets webhook (paste into Apps Script)
+  Code.gs          Google Sheets webhook + report inbox (paste into Apps Script)
   README.md        one-time sync setup
 ```

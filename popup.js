@@ -211,6 +211,11 @@ $("reset").addEventListener("click", () => {
 
 $("journal").addEventListener("click", () => chrome.runtime.openOptionsPage());
 
+$("report").addEventListener("click", () => {
+  window.open(chrome.runtime.getURL("report.html"), "_blank");
+  window.close();
+});
+
 // Decoy: shows a removal screen and deletes nothing. Chrome gives no API to block
 // a real uninstall; this only covers the path through this popup, and logs the
 // attempt to the Sheet.

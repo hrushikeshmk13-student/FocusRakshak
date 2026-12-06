@@ -588,7 +588,12 @@ function showAlert() {
   journal.textContent = "Open my journal";
   journal.addEventListener("click", () => window.open(chrome.runtime.getURL("journal.html"), "_blank"));
 
-  card.append(quote, question, sub, timer, subject, actions, passes, note, journal);
+  const report = document.createElement("button");
+  report.className = "sg-link";
+  report.textContent = "Report a problem";
+  report.addEventListener("click", () => window.open(chrome.runtime.getURL("report.html"), "_blank"));
+
+  card.append(quote, question, sub, timer, subject, actions, passes, note, journal, report);
   overlay.appendChild(card);
   (document.body || document.documentElement).appendChild(overlay);
 
