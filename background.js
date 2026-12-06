@@ -1,12 +1,10 @@
 // FocusRakshak service worker — Pomodoro nudge + Google Sheet sync transport.
 
-const DEFAULTS = {
-  pomodoroEnabled: true,
-  pomodoroMinutes: 20,
-  reminderSeconds: 3,
-  reminderSize: 20,
-  reminderText: "Quick reset \u2014 breathe, then back to focus."
-};
+// Classic worker: pull in the shared defaults before anything reads them.
+importScripts("defaults.js");
+
+const DEFAULTS = FOCUS_DEFAULTS;
+
 
 /* ---------------- Report inbox ---------------- */
 // Where user reports are POSTed. Paste the Apps Script /exec URL of a deployment
@@ -19,9 +17,9 @@ const REPORT_URL = "";
 // Stored lists shadow DEFAULTS, so an upgrade would otherwise keep the old, thin
 // keyword coverage. Merge the new entries into whatever is stored.
 const MIGRATE_LISTS = {
-  eduChannels: ["organic chemistry tutor", "khan academy", "Flipping Physics", "Ninja Nerd", "professor dave explains", "3blue1brown", "mit opencourseware", "crash course", "physics wallah", "unacademy", "professor dave"],
-  eduKeywords: ["lecture", "cell", "venous", "liver", "hepatic", "cellular", "system", "anatomy", "metabolism", "glycolysis", "respiration", "explanation", "oxidation", "chemical", "bond", "bonds", "tutorial", "explained", "explains", "derivation", "theorem", "problem set", "class 11", "class 12", "jee", "neet", "chemistry", "physics", "mathematics", "calculus", "revision", "syllabus", "exam", "proof", "equation", "organic chemistry", "vsepr", "motion", "molecular", "geometry", "theory", "atom", "reaction", "thermodynamics", "electrostatics", "mechanics", "optics", "waves", "algebra", "trigonometry", "probability", "statistics", "biology", "genetics", "dna", "computer science", "algorithm", "programming", "data structure", "economics", "geography", "grammar", "kinematics", "integration", "differentiation", "numerical", "formula"],
-  funKeywords: ["prank", "vlog", "reaction", "funny", "meme", "comedy", "challenge", "gameplay", "unboxing", "roast", "song", "movie", "trailer", "web series", "standup", "gaming", "music video", "highlights", "status", "dance", "cricket", "football", "pubg", "freefire", "vlogmas"]
+  eduChannels: FOCUS_DEFAULTS.eduChannels,
+  eduKeywords: FOCUS_DEFAULTS.eduKeywords,
+  funKeywords: FOCUS_DEFAULTS.funKeywords
 };
 
 chrome.runtime.onInstalled.addListener(async (details) => {

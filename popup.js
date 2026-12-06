@@ -1,40 +1,17 @@
-const DEFAULTS = {
-  dwellMinutes: 5,
-  alertMinutes: 10,
-  limit: 10,
-  alertEvery: 5,
-  dailyPasses: 5,
-  pauseSeconds: 15,
-  quote: "You said you'd study. Is this moving you forward?",
-  studyUrl: "https://www.google.com/",
-  allowlist: ["allen.in", "vibrantacademy.com", "sarvam.ai"],
-  allowUrls: [],
-  blockUrls: [],
-  targets: [],
-  passMinutes: 5,
-  cooldownAfterShorts: 10,
-  cooldownMinutes: 30,
-  passCutoffHour: 23,
-  passResumeHour: 6,
-  syncUrl: "",
-  pomodoroEnabled: true,
-  pomodoroMinutes: 20,
-  reminderSeconds: 3,
-  reminderSize: 20,
-  reminderText: "Quick reset \u2014 breathe, then back to focus.",
-  hideYouTubeSidebar: true,
-  funMinutes: 2,
-  moderateMinutes: 7,
-  moderateDailyMinutes: 15,
-  eduChannels: ["organic chemistry tutor", "khan academy", "professor dave", "3blue1brown", "mit opencourseware", "crash course", "physics wallah", "unacademy", "byju", "vedantu"],
-  moderateChannels: ["upgrad", "groww", "think school", "wings", "getsetfly", "get set fly"],
-  eduKeywords: ["lecture", "tutorial", "explained", "explains", "derivation", "theorem", "problem set", "class 11", "class 12", "jee", "neet", "chemistry", "physics", "mathematics", "calculus", "revision", "syllabus", "exam", "proof", "equation", "organic chemistry", "vsepr", "chemical", "explanation", "motion", "molecular", "geometry", "theory", "atom", "bond", "reaction", "thermodynamics", "electrostatics", "mechanics", "optics", "waves", "algebra", "trigonometry", "probability", "statistics", "biology", "genetics", "dna", "cell", "computer science", "algorithm", "programming", "data structure", "economics", "geography", "grammar", "kinematics", "integration", "differentiation", "numerical", "formula"],
-  funKeywords: ["prank", "vlog", "reaction", "funny", "meme", "comedy", "challenge", "gameplay", "unboxing", "roast", "song", "movie", "trailer", "web series", "standup", "gaming", "music video", "highlights", "status", "dance", "cricket", "football", "pubg", "freefire", "vlogmas"]
-};
+const DEFAULTS = FOCUS_DEFAULTS;
 
 const $ = (id) => document.getElementById(id);
 const lines = (v) => v.split("\n").map((l) => l.trim()).filter(Boolean);
 const items = (v) => v.split(/[\n,]+/).map((l) => l.trim()).filter(Boolean);
+
+// Local calendar date, matching todayKey() in content.js. toISOString() would
+// give the UTC date, which is still yesterday in IST until 05:30.
+const todayKey = () => {
+  const d = new Date();
+  return (
+    d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0")
+  );
+};
 
 chrome.storage.sync.get(DEFAULTS, (s) => {
   $("quote").value = s.quote;
@@ -92,7 +69,7 @@ function renderProgress() {
         $("targetProgress").textContent = "";
         return;
       }
-      const byKey = tp && tp.date === new Date().toISOString().slice(0, 10) ? tp.byKey || {} : {};
+      const byKey = tp && tp.date === todayKey() ? tp.byKey || {} : {};
       $("targetProgress").textContent = targets
         .map((t) => {
           const mins = Math.floor((byKey[t.match] || 0) / 60);

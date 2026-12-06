@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "FocusRakshak",
-  "version": "1.7.19",
+  "version": "1.8",
   "description": "Traction-or-distraction guard + Pomodoro nudges, with a private local journal.",
   "permissions": [
     "storage",
@@ -23,6 +23,7 @@
         "styles.css"
       ],
       "js": [
+        "defaults.js",
         "content.js"
       ],
       "run_at": "document_idle",

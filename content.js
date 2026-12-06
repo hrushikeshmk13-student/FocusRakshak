@@ -1,46 +1,7 @@
-// FocusRakshak v1.7.19 — page guard (time + count triggers), time-boxed passes with
+// FocusRakshak v1.8 — page guard (time + count triggers), time-boxed passes with
 // cooldown and a nightly cutoff, per-URL allow/block, focus targets, pomodoro.
 
-const DEFAULTS = {
-  dwellMinutes: 5,
-  alertMinutes: 10,
-  limit: 10,
-  alertEvery: 5,
-  dailyPasses: 5,
-  pauseSeconds: 15,
-  quote: "You said you'd study. Is this moving you forward?",
-  studyUrl: "https://www.google.com/",
-
-  // Exemptions and blocks
-  allowlist: ["allen.in", "vibrantacademy.com", "sarvam.ai"], // domains
-  allowUrls: [],   // specific URLs (substring match on the full href)
-  blockUrls: [],   // strictly blocked URLs (substring match)
-  targets: [],     // [{ match, minutes }] — silent + time-tracked
-
-  // Pass economy
-  passMinutes: 5,          // each Traction pass buys this many minutes
-  cooldownAfterShorts: 10, // once this many shorts seen in a session...
-  cooldownMinutes: 30,     // ...a pass triggers this cooldown
-  passCutoffHour: 23,      // no passes from this hour...
-  passResumeHour: 6,       // ...until this hour
-
-  syncUrl: "",
-  pomodoroEnabled: true,
-  pomodoroMinutes: 20,
-  reminderSeconds: 3,
-  reminderSize: 20,
-  reminderText: "Quick reset \u2014 breathe, then back to focus.",
-
-  // Smart video guard (YouTube watch pages)
-  hideYouTubeSidebar: true,
-  funMinutes: 2,
-  moderateMinutes: 7,
-  moderateDailyMinutes: 15,
-  eduChannels: ["organic chemistry tutor", "khan academy", "Flipping Physics", "Ninja Nerd", "professor dave explains", "3blue1brown", "mit opencourseware", "crash course", "physics wallah", "unacademy", "professor dave"],
-  moderateChannels: ["upgrad", "groww", "think school", "wings", "getsetfly", "get set fly"],
-  eduKeywords: ["lecture", "cell", "venous", "liver", "hepatic", "cellular", "system", "anatomy", "metabolism", "glycolysis", "respiration", "explanation", "oxidation", "chemical", "bond", "bonds", "tutorial", "explained", "explains", "derivation", "theorem", "problem set", "class 11", "class 12", "jee", "neet", "chemistry", "physics", "mathematics", "calculus", "revision", "syllabus", "exam", "proof", "equation", "organic chemistry", "vsepr", "motion", "molecular", "geometry", "theory", "atom", "reaction", "thermodynamics", "electrostatics", "mechanics", "optics", "waves", "algebra", "trigonometry", "probability", "statistics", "biology", "genetics", "dna", "computer science", "algorithm", "programming", "data structure", "economics", "geography", "grammar", "kinematics", "integration", "differentiation", "numerical", "formula"],
-  funKeywords: ["prank", "vlog", "reaction", "funny", "meme", "comedy", "challenge", "gameplay", "unboxing", "roast", "song", "movie", "trailer", "web series", "standup", "gaming", "music video", "highlights", "status", "dance", "cricket", "football", "pubg", "freefire", "vlogmas"]
-};
+const DEFAULTS = FOCUS_DEFAULTS;
 
 // The one question asked before a pass is granted. Keep these strings short and
 // stable — the weekly read-out groups on them.
@@ -383,9 +344,13 @@ function blockVideo(titleText, msgText, channel) {
 // Lets you fix a misclassification in one click, straight from the block card.
 function addAllowChannelButton(channel) {
   if (!blockEl || !channel) return;
-  if (blockEl.querySelector(".sg-allow-ch")) return;
   const actions = blockEl.querySelector(".sg-actions");
   if (!actions) return;
+
+  // The block card is reused across videos, so drop any button left over from
+  // an earlier one — otherwise "Allow this channel" adds the previous channel.
+  const stale = blockEl.querySelector(".sg-allow-ch");
+  if (stale) stale.remove();
 
   const b = document.createElement("button");
   b.className = "sg-back sg-allow-ch";
@@ -536,6 +501,9 @@ function refreshTractionGate() {
 
 function showAlert() {
   if (overlay && document.body.contains(overlay)) return;
+
+  // A block card uses the same overlay id, so only one may exist at a time.
+  hideBlock();
 
   overlay = document.createElement("div");
   overlay.id = "sg-overlay";

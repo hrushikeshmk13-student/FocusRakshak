@@ -2,15 +2,42 @@
 
 ## Version rule
 
-**The release after 1.7.19 ships as 1.8 — not 1.7.20.**
+1.7.19 → **1.8** (shipped). **The release after 1.8 ships as 1.8.1.**
 
-The patch number is not rolled on automatically. When 1.8 is cut, the next one
-starts at 1.8.1.
+The patch number is not rolled on automatically.
 
 `manifest.json` is the single source of truth. The popup title
-(`popup.js:73`), the journal footer (`journal.js:143`) and the report page all
-read the version from `chrome.runtime.getManifest()`, so bumping the manifest is
-the only edit a release needs.
+(`popup.js`), the journal footer (`journal.js`) and the report page all read the
+version from `chrome.runtime.getManifest()`, so bumping the manifest is the only
+edit a release needs.
+
+## 1.8 — 2026-12-06
+
+A debugging pass over every code path. Five defects found and fixed.
+
+- **One copy of the defaults.** `defaults.js` is now the single source of truth,
+  loaded first in the content-script bundle, before `popup.js`, and
+  `importScripts`'d by the service worker. `popup.js` had drifted: it still held
+  the old 10-channel / 56-keyword lists, so opening the popup on a profile
+  without saved settings and pressing **Save** wrote `byju`, `vedantu` and the
+  pre-medical keyword list back over the new defaults. `background.js` held a
+  third copy in `MIGRATE_LISTS`; that now points at the shared lists too.
+- **`reaction` was in both keyword lists**, so it scored 1 for fun and 1 for
+  edu, and the `fun > edu` rule sent every reaction video to "moderate" — a
+  7-minute pass instead of 2. Removed from `eduKeywords`; chemistry titles still
+  classify as educational on their other keywords.
+- **"Allow this channel" could allow the wrong channel.** The block card is
+  reused between videos and only its text was updated, while the button stayed
+  bound to the first video's channel. It is now rebuilt per video.
+- **Focus-target progress read the UTC date.** `renderProgress()` compared
+  against `toISOString()`, while everything else uses the local date, so between
+  00:00 and 05:30 IST every target showed 0 minutes. Now uses a local
+  `todayKey()`.
+- **`showAlert()` could stack on a block card**, since both use
+  `id="sg-overlay"`. It now clears any block card first.
+
+Still open: the 36 single-word `funKeywords` additions from the corpus audit
+(39.2% → 58.0% on 590 titles). See `FocusRakshak_keyword_audit.xlsx`.
 
 ## 1.7.19 — 2026-12-06
 
@@ -30,12 +57,3 @@ The build previously numbered 7.14, renumbered to 1.7.19.
 - **Channel and keyword defaults** set to the user's own lists: 11 never-block
   channels and 67 educational keywords, also merged into `MIGRATE_LISTS` so
   existing installs pick them up on update.
-
-## 1.8 — next
-
-Not yet cut.
-
-- Pending: apply the 36 single-word `funKeywords` additions and fix the
-  `reaction` collision between `funKeywords` and `eduKeywords`. Measured on a
-  590-title corpus at 39.2% → 58.0% catch rate. See
-  `FocusRakshak_keyword_audit.xlsx`.

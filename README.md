@@ -12,10 +12,10 @@ A Chrome/Edge extension (Manifest V3, unpacked) that:
 - keeps a **local journal** of what pulled you away;
 - optionally **syncs to a Google Sheet** so a weekly analysis can read it.
 
-Current version: **1.7.19** (shown in the popup title and journal footer).
+Current version: **1.8** (shown in the popup title and journal footer).
 
-**Next release ships as 1.8.** Not 1.7.20 — the version after 1.7.19 is 1.8 by
-decision, so do not roll the patch number on. See [CHANGELOG.md](CHANGELOG.md).
+**Next release ships as 1.8.1.** See [CHANGELOG.md](CHANGELOG.md) for the rule and
+the history.
 
 > There is a separate Android build of this project. It is **not** covered by this
 > document.
@@ -528,6 +528,8 @@ card if Chrome reset it after an update.
 
 ```
 manifest.json      MV3 manifest (storage, alarms, notifications, <all_urls>)
+defaults.js        every default value, in one place — loaded by the content
+                   scripts, the popup and the service worker
 background.js      service worker: Pomodoro alarm; Google Sheet POST transport;
                    report transport
 content.js         page guard: triggers, alert, block card, targets, nudge
