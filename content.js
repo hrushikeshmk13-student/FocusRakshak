@@ -1,4 +1,4 @@
-// FocusRakshak v7.4 — page guard (time + count triggers), time-boxed passes with
+// FocusRakshak v1.7.19 — page guard (time + count triggers), time-boxed passes with
 // cooldown and a nightly cutoff, per-URL allow/block, focus targets, pomodoro.
 
 const DEFAULTS = {
