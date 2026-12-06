@@ -2,7 +2,7 @@
 
 ## Version rule
 
-1.7.19 → **1.8** (shipped). **The release after 1.8 ships as 1.8.1.**
+1.7.19 → 1.8 → **1.8.1** (shipped). **The release after 1.8.1 ships as 1.8.2.**
 
 The patch number is not rolled on automatically.
 
@@ -10,6 +10,20 @@ The patch number is not rolled on automatically.
 (`popup.js`), the journal footer (`journal.js`) and the report page all read the
 version from `chrome.runtime.getManifest()`, so bumping the manifest is the only
 edit a release needs.
+
+## 1.8.1 — 2026-12-06
+
+- **`funKeywords` rebuilt from the 590-title corpus.** 25 → 60 single words, no
+  phrases. The big one is `short`, which catches shorts, shortvideo, shortsviral,
+  funnyshorts, shortsfeed and footballshorts in a single substring. Also added
+  the Shorts/Reels vocabulary (viral, trending, tranding, reels, fyp, …), kids
+  content (rhymes, nursery, kids, children, baby, cartoon, toys, cute), music
+  (music, remix, bhojpuri, dubbed, film), gaming (game, minecraft, roblox, gta,
+  squid) and comedy (fun, humor, skit, family, magic).
+- **Phrases removed.** `music video` is covered by `music`; `web series` became
+  `series`. No multi-word entry is left in `funKeywords`.
+- Measured with the real `classifyVideo` over all 590 titles: **58.3% caught as
+  entertainment**, up from 39.2%. Film & Animation 84%, Kids 82%, Sports 68%.
 
 ## 1.8 — 2026-12-06
 
