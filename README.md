@@ -153,6 +153,12 @@ A pass is **time-boxed**, not counted in shorts:
 - Choosing **Traction** sets `passUntil = now + passMinutes`. While
   `now < passUntil`, both triggers are suppressed — you get that many minutes of
   quiet.
+- **One question first:** the card carries a single dropdown — *What were you
+  working on?* (chemistry / maths / botany / other). Traction stays disabled
+  until you pick one. The answer is written to the pass row (`what`, with
+  `kind: traction`) so the weekly read-out can name a trigger instead of only
+  counting passes, and a matching `traction` entry is kept in the local journal.
+  The list lives in the `SUBJECTS` constant at the top of `content.js`.
 - The pass window is an **absolute timestamp** persisted in `chrome.storage.local`
   (`passState`), so it survives navigation, new tabs and reloads.
 - **Cooldown:** if `sessionViewed >= cooldownAfterShorts` at the moment you take a
@@ -166,7 +172,7 @@ A pass is **time-boxed**, not counted in shorts:
   calendar date changing.
 
 Order of checks when you press Traction: nightly window → cooldown → daily cap →
-grant.
+subject answered → grant.
 
 ---
 

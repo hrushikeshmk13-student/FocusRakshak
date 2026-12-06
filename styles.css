@@ -77,6 +77,28 @@
   font-size: 14px;
   opacity: 0.6;
 }
+#sg-overlay .sg-subject-wrap {
+  margin-top: 20px;
+  display: flex;
+  justify-content: center;
+}
+#sg-overlay .sg-subject {
+  min-width: 260px;
+  max-width: 100%;
+  background: #1d1d23;
+  color: #fff;
+  border: 1px solid #333;
+  border-radius: 999px;
+  padding: 12px 18px;
+  font: 600 15px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: dark;
+  text-align: center;
+  text-align-last: center;
+  cursor: pointer;
+}
+#sg-overlay .sg-subject.is-empty {
+  color: rgba(255, 255, 255, 0.5);
+}
 #sg-overlay .sg-note {
   margin-top: 22px;
   display: flex;

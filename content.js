@@ -42,6 +42,10 @@ const DEFAULTS = {
   funKeywords: ["prank", "vlog", "reaction", "funny", "meme", "comedy", "challenge", "gameplay", "unboxing", "roast", "song", "movie", "trailer", "web series", "standup", "gaming", "music video", "highlights", "status", "dance", "cricket", "football", "pubg", "freefire", "vlogmas"]
 };
 
+// The one question asked before a pass is granted. Keep these strings short and
+// stable — the weekly read-out groups on them.
+const SUBJECTS = ["chemistry", "maths", "botany", "other"];
+
 let settings = { ...DEFAULTS };
 let visibleSeconds = 0;
 let nextAlertAt = null;
@@ -473,6 +477,63 @@ function passesLine() {
   );
 }
 
+// One dropdown, no typing: the pass is only granted once you say what you were
+// working on. That single answer is what makes the weekly read-out able to name
+// a trigger instead of only counting passes.
+function buildSubjectPicker() {
+  const wrap = document.createElement("div");
+  wrap.className = "sg-subject-wrap";
+
+  const select = document.createElement("select");
+  select.className = "sg-subject is-empty";
+
+  const blank = document.createElement("option");
+  blank.value = "";
+  blank.textContent = "What were you working on?";
+  select.append(blank);
+
+  SUBJECTS.forEach((s) => {
+    const opt = document.createElement("option");
+    opt.value = s;
+    opt.textContent = s.charAt(0).toUpperCase() + s.slice(1);
+    select.append(opt);
+  });
+
+  select.addEventListener("change", () => {
+    select.classList.toggle("is-empty", !select.value);
+    refreshTractionGate();
+  });
+
+  wrap.append(select);
+  return wrap;
+}
+
+// Traction unlocks only when the pause is over, a pass is available, and the
+// subject question has been answered.
+function refreshTractionGate() {
+  if (!overlay) return;
+  const traction = overlay.querySelector(".sg-traction");
+  if (!traction) return;
+
+  const passesEl = overlay.querySelector(".sg-passes");
+  const subjectEl = overlay.querySelector(".sg-subject");
+  const av = passAvailability();
+
+  if (!av.ok) {
+    traction.disabled = true;
+    if (passesEl) passesEl.textContent = av.reason;
+    return;
+  }
+
+  const chosen = subjectEl ? subjectEl.value : "";
+  traction.disabled = pauseLeft > 0 || !chosen;
+  if (passesEl) {
+    passesEl.textContent = chosen
+      ? passesLine()
+      : "Answer the question above to unlock the pass \u00b7 " + passesLine();
+  }
+}
+
 function showAlert() {
   if (overlay && document.body.contains(overlay)) return;
 
@@ -514,6 +575,8 @@ function showAlert() {
 
   actions.append(traction, distraction);
 
+  const subject = buildSubjectPicker();
+
   const passes = document.createElement("div");
   passes.className = "sg-passes";
   passes.textContent = passesLine();
@@ -525,7 +588,7 @@ function showAlert() {
   journal.textContent = "Open my journal";
   journal.addEventListener("click", () => window.open(chrome.runtime.getURL("journal.html"), "_blank"));
 
-  card.append(quote, question, sub, timer, actions, passes, note, journal);
+  card.append(quote, question, sub, timer, subject, actions, passes, note, journal);
   overlay.appendChild(card);
   (document.body || document.documentElement).appendChild(overlay);
 
@@ -591,14 +654,7 @@ function buildNoteForm() {
 
 function startPause(traction, timerEl) {
   pauseLeft = Math.max(0, settings.pauseSeconds || 0);
-  const applyAvail = () => {
-    const av = passAvailability();
-    traction.disabled = !av.ok;
-    if (!av.ok) {
-      const p = overlay && overlay.querySelector(".sg-passes");
-      if (p) p.textContent = av.reason;
-    }
-  };
+  const applyAvail = () => refreshTractionGate();
   if (pauseLeft <= 0) {
     timerEl.textContent = "Decide.";
     applyAvail();
@@ -627,6 +683,14 @@ function onTraction() {
     return;
   }
 
+  // One question, one tap, before the pass is granted.
+  const subjectEl = overlay && overlay.querySelector(".sg-subject");
+  const subject = subjectEl ? subjectEl.value : "";
+  if (!subject) {
+    refreshTractionGate();
+    return;
+  }
+
   daily.passesUsed = (daily.passesUsed || 0) + 1;
   persistDaily();
 
@@ -642,9 +706,26 @@ function onTraction() {
   syncPost({
     type: "pass",
     date: daily.date,
+    kind: "traction",
+    what: subject,
     passesUsed: daily.passesUsed,
     minutes: settings.passMinutes,
     shortsViewed: daily.shortsViewed || 0
+  });
+
+  // Local copy, so the journal can show what the pass was for even with no
+  // sync URL set.
+  chrome.storage.local.get({ entries: [] }, (d) => {
+    const entries = d.entries || [];
+    entries.unshift({
+      id: String(Date.now()) + Math.random().toString(16).slice(2),
+      ts: Date.now(),
+      kind: "traction",
+      what: subject,
+      why: "",
+      from: ""
+    });
+    chrome.storage.local.set({ entries });
   });
 
   nextAlertAt = visibleSeconds + Math.max(1, settings.alertMinutes || 1) * 60;
