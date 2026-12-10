@@ -1,7 +1,7 @@
 /**
  * FocusRakshak — Google Sheets webhook.
  *
- * Paste this into the Apps Script editor of your "Shorts Guard Log" spreadsheet
+ * Paste this into the Apps Script editor of your "FocusRakshak Log" spreadsheet
  * (Extensions → Apps Script), then deploy it as a Web app and copy the URL into
  * the extension's "Sync webhook URL" setting.
  *

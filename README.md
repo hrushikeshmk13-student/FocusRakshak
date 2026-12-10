@@ -342,7 +342,8 @@ cannot read. The Sheet is the bridge — one outbound channel.
 
 ### 10.1 Make the sheet and script
 
-1. Create a blank sheet at `https://sheets.new`, name it **Shorts Guard Log**.
+1. Create a blank sheet at `https://sheets.new`, name it **FocusRakshak Log**.
+   The name matters: the weekly job (§11) looks the sheet up by this exact name.
 2. In that sheet: **Extensions → Apps Script**.
 3. Replace the editor contents with `apps-script/Code.gs` and **Save**.
 4. **Deploy → New deployment →** gear → **Web app**.
@@ -383,24 +384,103 @@ sync; the weekly job then has nothing to read.
 
 ## 11. Weekly analysis with Sarvam AI
 
-The Saturday analysis is a **scheduled job on a Sarvam AI account**, not part of
-the extension.
+### 11.0 What this is (and what it is not)
 
-To set it up (on any Sarvam AI account):
+The weekly analysis is **not code in the extension**. The extension never talks to
+Sarvam — it only appends rows to your Google Sheet (§10). The analysis is a
+**scheduled job on a Sarvam AI account** that reads that Sheet under your own
+authorization.
 
-1. In that chat, click the **Google Sheets** connect card and approve access to the
-   Google account that owns the sheet.
-2. Ask the assistant to schedule a weekly job along these lines:
+So there are two separate halves, and each one can fail on its own:
 
-   > Every Saturday at 10:00 IST, read my "Shorts Guard Log" sheet (the Log tab),
-   > analyse the last 7 days — entries, top triggers, what I was pulled from,
-   > time-of-day patterns, traction vs distraction, passes per day, week-on-week
-   > trend — and suggest one tweak. Don't change code until I approve.
+| Half | Runs on | Talks to |
+|---|---|---|
+| Writing the log | your browser (the extension) | your Google Sheet |
+| Reading the log | your Sarvam AI account | your Google Sheet |
 
-3. The job reads the sheet under your authorization. It touches nothing else.
+The Sheet is the only thing they share. If the extension half is not set up, the
+job has nothing to read.
 
-The cron does **not** transfer between Sarvam AI accounts, and it needs the Sheets
-integration authorized on whichever account runs it.
+### 11.1 Before you start
+
+- §10.1–10.2 done: sheet created, Apps Script deployed, `/exec` URL saved in the
+  popup, and **Send test row** returned "Test row sent".
+- The sheet is named **FocusRakshak Log**, exactly. The job finds it by name.
+- You are signed in to the Sarvam AI account that should own the job.
+
+### 11.2 Connect Google Sheets
+
+1. Sign in to your Sarvam AI account and open the assistant.
+2. Find the **Google Sheets** connector and click **Connect**.
+3. Sign in with the **same Google account that owns the sheet** — the one you used
+   in §10.1. A different Google account sees a different Drive and will report
+   that the spreadsheet does not exist.
+4. Approve the access it asks for. It is read access to the sheets you pick.
+5. Confirm the connector now shows as connected, not pending.
+
+### 11.3 Check the connection before you schedule anything
+
+Scheduling a job against a broken connection just means a silent failure every
+Saturday. Prove the read works first. Ask the assistant:
+
+> Read my "FocusRakshak Log" sheet, Log tab, and show me the header row and the
+> last three rows.
+
+It is working if you get back the header `receivedAt, type, date, ts, kind, what,
+why, from, passesUsed, shortsViewed` and real dates. If it says no spreadsheet was
+found, see §11.6 — it is almost always the wrong Google account.
+
+### 11.4 Schedule the weekly job
+
+Ask the assistant to create a recurring job, and paste a brief along these lines.
+Edit the day and time to suit you.
+
+> Every Saturday at 10:00 IST, read the "FocusRakshak Log" Google Sheet, Log tab
+> (columns: receivedAt, type, date, ts, kind, what, why, from, passesUsed,
+> shortsViewed). Analyse the last 7 days: total distraction entries, the most
+> frequent 'what' triggers, the 'from' they were pulled away from, any time-of-day
+> or day-of-week pattern, traction vs distraction counts, passes used per day, and
+> the week-on-week trend. Give a short, warm read-out, end with one clear insight
+> and one suggested tweak, and ask before changing any code. If the sheet is empty
+> or cannot be read, say so briefly and ask for the journal export instead.
+
+Two details worth stating explicitly in the brief, because they are the usual
+silent failures:
+
+- **State the timezone.** "10:00 IST", not "10:00". A schedule inherits the
+  account's timezone and a bare time is ambiguous.
+- **Name the tab.** The script writes to `Log`; a job left to guess may read the
+  first visible tab instead.
+
+### 11.5 The first run — check it before you trust it
+
+Run the job once by hand before waiting a week for it.
+
+- It should come back with **numbers**, not a description of what it would do.
+- Check that it reports seven days, not the whole history.
+- **Clear the demo rows.** If the read-out mentions `Lorem`, `Ipsum`, `Dolor` or
+  "FocusRakshak test row", delete those rows from the Log tab and run it again.
+  They are setup artefacts and they skew every count.
+
+### 11.6 Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| "Spreadsheet not found" | connected a different Google account | reconnect with the account that owns the sheet |
+| Connects, but no rows come back | sheet is empty; sync never enabled | finish §10.2, then **Upload existing entries** |
+| Numbers look inflated or odd | demo/test rows still in the Log tab | delete them (§11.5) |
+| Job never fires | it was scheduled on a different Sarvam AI account | recreate it on the account you actually use (§13.3) |
+| Fires at the wrong hour | timezone | edit the brief to say "IST" explicitly |
+| Assistant offers to change the extension | it has no write access to your code | have it describe the change; apply it yourself |
+
+### 11.7 What it can and cannot do
+
+- It reads **only** the sheet you authorized. It cannot see your local journal,
+  your settings, or your browsing.
+- It cannot change the extension, its code or its settings. Any tweak it suggests
+  is text you choose to act on.
+- The cron does **not** transfer between Sarvam AI accounts. Moving accounts means
+  reconnecting Sheets and recreating the schedule — see §13.3.
 
 ---
 
@@ -459,7 +539,7 @@ extension URL.
 ### 13.3 Different Google account (and/or different Sarvam AI account)
 
 1. Do §12.2 steps 1–3 on the new device.
-2. On the **new Google account**, create a fresh **Shorts Guard Log** sheet and
+2. On the **new Google account**, create a fresh **FocusRakshak Log** sheet and
    deploy `Code.gs` as a Web app (Execute as Me, Access Anyone). Copy its `/exec`
    URL.
    - Alternatively, share the existing sheet with the new account and redeploy the

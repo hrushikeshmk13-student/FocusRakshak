@@ -6,7 +6,7 @@ weekly analysis can read it automatically — no exporting or attaching files.
 ## 1. Make the sheet
 
 - Go to https://sheets.new to create a blank spreadsheet.
-- Name it **Shorts Guard Log**.
+- Name it **FocusRakshak Log**.
 
 ## 2. Add the script
 
