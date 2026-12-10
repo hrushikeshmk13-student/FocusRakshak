@@ -48,13 +48,18 @@ the history.
 Unpacked extensions are not in the Chrome Web Store, so there is no account that
 "owns" them. You install them per browser profile, from a folder on disk.
 
-1. Unzip `shorts-guard.zip`. You get a folder named **`shorts-guard`**.
-2. Put it somewhere permanent (e.g. Desktop or Documents). Chrome re-reads this
-   folder on every launch — **do not move or delete it** or the extension breaks.
+> Want this screen by screen, with what you should see at each click? Read
+> [SETUP.md](SETUP.md), or paste [AI_SETUP_PROMPT.md](AI_SETUP_PROMPT.md) into an
+> assistant and let it walk you through.
+
+1. Download the repo: green **Code → Download ZIP**, then unzip it. You get a
+   folder named **`FocusRakshak-main`**.
+2. Put it somewhere permanent (e.g. Documents). Chrome re-reads this folder on
+   every launch — **do not move or delete it** or the extension breaks.
 3. Open `chrome://extensions` (Edge: `edge://extensions`).
 4. Turn **Developer mode** ON (top-right).
-5. Click **Load unpacked** and select the **`shorts-guard`** folder (the one that
-   contains `manifest.json`).
+5. Click **Load unpacked** and select the **`FocusRakshak-main`** folder (the one
+   that contains `manifest.json`).
 6. Chrome warns it can *read and change all your data on all websites*. That is
    expected — the guard runs on every site except your exemptions. Allow it.
 7. Pin the extension from the puzzle-piece menu so its toolbar icon is visible.
@@ -608,6 +613,8 @@ card if Chrome reset it after an update.
 
 ```
 manifest.json      MV3 manifest (storage, alarms, notifications, <all_urls>)
+SETUP.md           the whole install, screen by screen, with what you should see
+AI_SETUP_PROMPT.md prompt that makes an assistant read this repo and guide you
 defaults.js        every default value, in one place — loaded by the content
                    scripts, the popup and the service worker
 background.js      service worker: Pomodoro alarm; Google Sheet POST transport;
