@@ -36,7 +36,10 @@ chrome.storage.sync.get(DEFAULTS, (s) => {
   $("reminderSeconds").value = s.reminderSeconds;
   $("reminderSize").value = s.reminderSize;
   $("reminderText").value = s.reminderText;
+  $("breakText").value = s.breakText || "";
+  $("breakMinutes").value = s.breakMinutes;
   $("hideYouTubeSidebar").checked = !!s.hideYouTubeSidebar;
+  $("promptOnStartup").checked = s.promptOnStartup !== false;
   $("funMinutes").value = s.funMinutes;
   $("moderateMinutes").value = s.moderateMinutes;
   $("moderateDailyMinutes").value = s.moderateDailyMinutes;
@@ -48,6 +51,15 @@ chrome.storage.sync.get(DEFAULTS, (s) => {
 });
 
 $("title").textContent = "FocusRakshak v" + chrome.runtime.getManifest().version;
+
+// The quote is the one setting you only see when it is too late to change it, so
+// show it here in the shape it will actually appear.
+function renderQuotePreview() {
+  const v = $("quote").value.trim();
+  $("quotePreview").textContent = v || DEFAULTS.quote;
+}
+$("quote").addEventListener("input", renderQuotePreview);
+renderQuotePreview();
 
 function parseTargets(text) {
   return lines(text)
@@ -119,6 +131,8 @@ $("save").addEventListener("click", () => {
       reminderSeconds: Math.max(1, Number($("reminderSeconds").value) || DEFAULTS.reminderSeconds),
       reminderSize: Math.max(10, Math.min(80, Number($("reminderSize").value) || DEFAULTS.reminderSize)),
       reminderText: $("reminderText").value.trim() || DEFAULTS.reminderText,
+      breakText: $("breakText").value.trim() || DEFAULTS.breakText,
+      breakMinutes: Math.max(1, Number($("breakMinutes").value) || DEFAULTS.breakMinutes),
       hideYouTubeSidebar: $("hideYouTubeSidebar").checked,
       funMinutes: Math.max(1, Number($("funMinutes").value) || DEFAULTS.funMinutes),
       moderateMinutes: Math.max(1, Number($("moderateMinutes").value) || DEFAULTS.moderateMinutes),
@@ -130,6 +144,7 @@ $("save").addEventListener("click", () => {
       syncUrl: $("syncUrl").value.trim()
     },
     () => {
+      renderQuotePreview();
       $("status").textContent = "Saved";
       renderProgress();
       setTimeout(() => ($("status").textContent = ""), 1500);
@@ -207,3 +222,71 @@ $("removeExt").addEventListener("click", () => {
 });
 
 renderProgress();
+
+/* ---------------- session ---------------- */
+
+let sessionState = null;
+
+function fmtLeft(ms) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const m = Math.floor(total / 60);
+  const sec = total % 60;
+  return m + ":" + String(sec).padStart(2, "0");
+}
+
+function renderSession() {
+  const box = $("sessionBox");
+  const s = sessionState;
+  if (!s || !s.endsAt || s.endsAt <= Date.now()) {
+    box.className = "session none";
+    box.innerHTML = "<div class=\"goal\">No session running.</div><div class=\"meta\">Start one and the guard holds you to it.</div>";
+    $("endSession").disabled = true;
+    $("endSession").style.opacity = "0.45";
+    return;
+  }
+  $("endSession").disabled = false;
+  $("endSession").style.opacity = "1";
+  box.className = "session";
+  const bits = [
+    s.minutes + " min",
+    s.lectures === "yes" ? "lectures: search only" : "YouTube closed",
+    s.deep ? "deep mode" : "deep mode off"
+  ];
+  box.innerHTML =
+    '<div class="goal">' + escapeHtml(s.goal || "—") + "</div>" +
+    '<div class="meta"><span class="left">' + fmtLeft(s.endsAt - Date.now()) + "</span> left · " + bits.join(" · ") + "</div>";
+}
+
+function escapeHtml(t) {
+  return String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function loadSession() {
+  chrome.storage.local.get({ session: null }, (d) => {
+    sessionState = d.session || null;
+    renderSession();
+  });
+}
+
+chrome.storage.onChanged.addListener((c, area) => {
+  if (area === "local" && c.session) {
+    sessionState = c.session.newValue || null;
+    renderSession();
+  }
+});
+
+// A preference, not a setting to save: it applies the moment you flip it.
+$("promptOnStartup").addEventListener("change", () => {
+  chrome.storage.sync.set({ promptOnStartup: $("promptOnStartup").checked });
+});
+
+$("newSession").addEventListener("click", () => {
+  chrome.runtime.sendMessage({ type: "openSessionPrompt" }, () => window.close());
+});
+
+$("endSession").addEventListener("click", () => {
+  chrome.runtime.sendMessage({ type: "endSession", reason: "ended from the toolbar" }, () => loadSession());
+});
+
+loadSession();
+setInterval(renderSession, 1000);

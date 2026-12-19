@@ -33,6 +33,21 @@
   font-size: clamp(18px, 1.6vw, 26px);
   font-weight: 600;
 }
+/* The goal line: the answer you gave at the start, repeated at the moment it
+   matters. Sits between the sub-line and the timer. */
+#sg-overlay .sg-intent {
+  display: inline-block;
+  margin: 14px auto 0;
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  color: #f7e9db;
+  background: rgba(196, 118, 47, 0.2);
+  border: 1px solid rgba(196, 118, 47, 0.45);
+}
+
 #sg-overlay .sg-sub {
   margin-top: 8px;
   font-size: 14px;
@@ -140,51 +155,95 @@
   text-decoration: underline;
 }
 
-/* Pomodoro nudge — small centred card that auto-dismisses. */
+/* Pomodoro nudge — glass card that auto-dismisses.
+   Width AND height follow --sg-pomo-pct, so the card keeps its shape at every
+   size. box-sizing: border-box keeps the padding inside the percentage instead
+   of pushing the card past it. */
 #sg-pomodoro {
   position: fixed;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
   z-index: 2147483646;
-  background: rgba(20, 20, 24, 0.95);
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 16px;
-  padding: 22px 24px;
-  text-align: center;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
-  animation: sg-pomo-in 0.25s ease;
-  cursor: pointer;
-}
-#sg-pomodoro .sg-pomo-label {
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  opacity: 0.55;
-  margin-bottom: 6px;
-}
-#sg-pomodoro .sg-pomo-text {
-  font-size: clamp(15px, 1.4vw, 22px);
-  font-weight: 600;
-}
-@keyframes sg-pomo-in {
-  from { opacity: 0; transform: translate(-50%, -48%); }
-  to { opacity: 1; transform: translate(-50%, -50%); }
-}
-
-/* Big variant: used on allowed surfaces — 75% of the page, capped at 5s. */
-#sg-pomodoro.sg-pomo-big {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  border-radius: 22px;
+  gap: 9px;
+  overflow: hidden;
+  /* min-height, not height: the card fills its share of the screen but is
+     allowed to grow when the text needs the room, so nothing is ever clipped. */
+  max-height: 92vh;
+  padding: 22px 24px;
+  text-align: center;
+  color: #fff;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 26px;
+  background:
+    radial-gradient(120% 140% at 12% 0%, rgba(196, 118, 47, 0.26), transparent 60%),
+    radial-gradient(120% 140% at 92% 100%, rgba(224, 163, 102, 0.16), transparent 58%),
+    rgba(16, 16, 22, 0.82);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  box-shadow: 0 26px 70px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  animation: sg-pomo-in 0.26s ease;
+  cursor: pointer;
 }
-#sg-pomodoro.sg-pomo-big .sg-pomo-text {
-  font-size: clamp(20px, 3vw, 44px);
+#sg-pomodoro * { box-sizing: border-box; }
+
+#sg-pomodoro .sg-pomo-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
 }
+
+#sg-pomodoro .sg-pomo-text {
+  margin: 0;
+  max-width: 62ch;
+  font-weight: 600;
+  line-height: 1.35;
+  /* Grows with the card, so the text never looks lost in a big box. */
+  font-size: clamp(14px, calc(var(--sg-pomo-pct, 20) * 0.052vw), 27px);
+}
+
+#sg-pomodoro .sg-pomo-sub {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.5);
+  max-width: 56ch;
+}
+
+#sg-pomodoro .sg-pomo-bar {
+  width: min(100%, 420px);
+  height: 3px;
+  margin-top: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+#sg-pomodoro .sg-pomo-bar > i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #c4762f, #e0a366);
+}
+
+@keyframes sg-pomo-in {
+  from { opacity: 0; transform: translate(-50%, -48%) scale(0.985); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+
+/* Big variant: exempt and target pages — exactly 75% of the page both ways. */
+#sg-pomodoro.sg-pomo-big { border-radius: 30px; }
+#sg-pomodoro.sg-pomo-big .sg-pomo-text { font-size: clamp(20px, 2.8vw, 42px); }
+#sg-pomodoro.sg-pomo-big .sg-pomo-sub { font-size: clamp(12px, 1.1vw, 17px); }
+#sg-pomodoro.sg-pomo-big .sg-pomo-label { font-size: 13px; }
+#sg-pomodoro.sg-pomo-big .sg-pomo-bar { width: min(70%, 620px); height: 4px; }
 
 /* Hide the YouTube watch-page recommendations rail (opt-in). */
 html.sg-hide-yt-sidebar ytd-watch-flexy #secondary,

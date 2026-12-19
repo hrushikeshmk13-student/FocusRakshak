@@ -11,7 +11,11 @@
 
 var HEADERS = [
   "receivedAt", "type", "date", "ts", "kind",
-  "what", "why", "from", "passesUsed", "shortsViewed"
+  "what", "why", "from", "passesUsed", "shortsViewed",
+  // v1.8.2 — one JSON cell of context per row: settings that were live, the
+  // page, the classifier verdict, the pass state. Added as a new column so the
+  // ten columns the weekly analysis already reads are untouched.
+  "meta"
 ];
 
 // Where user reports from the extension's report page are delivered.
@@ -26,8 +30,25 @@ function json(obj) {
 function ensureLog() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sheet = ss.getSheetByName("Log") || ss.insertSheet("Log");
-  if (sheet.getLastRow() === 0) sheet.appendRow(HEADERS);
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(HEADERS);
+    return sheet;
+  }
+  // Migration for a sheet created before v1.8.2: add the `meta` header in place
+  // rather than rewriting the sheet, so existing rows and the weekly analysis
+  // that reads them by name keep working.
+  var width = Math.max(sheet.getLastColumn(), 1);
+  var head = sheet.getRange(1, 1, 1, width).getValues()[0];
+  if (head.indexOf("meta") === -1) sheet.getRange(1, width + 1).setValue("meta");
   return sheet;
+}
+
+// A settings snapshot is a few hundred bytes of JSON; a card row is smaller.
+// Sheets caps a cell at 50,000 characters, so truncate well below it.
+function metaCell(d) {
+  if (d.meta == null) return "";
+  var s = typeof d.meta === "string" ? d.meta : JSON.stringify(d.meta);
+  return s.length > 45000 ? s.slice(0, 45000) : s;
 }
 
 // Reports get their own tab so they never pollute the focus log or the weekly
@@ -104,7 +125,8 @@ function doPost(e) {
     d.why || "",
     d.from || "",
     d.passesUsed != null ? d.passesUsed : "",
-    d.shortsViewed != null ? d.shortsViewed : ""
+    d.shortsViewed != null ? d.shortsViewed : "",
+    metaCell(d)
   ]);
   return ContentService
     .createTextOutput(JSON.stringify({ ok: true }))
@@ -115,7 +137,7 @@ function doPost(e) {
 function doGet(e) {
   var sheet = ensureLog();
   var p = (e && e.parameter) || {};
-  sheet.appendRow([new Date(), p.event || "get", "", "", "", "", "", "", "", ""]);
+  sheet.appendRow([new Date(), p.event || "get", "", "", "", "", "", "", "", "", JSON.stringify({ source: "uninstall beacon" })]);
   return ContentService
     .createTextOutput(JSON.stringify({ ok: true }))
     .setMimeType(ContentService.MimeType.JSON);

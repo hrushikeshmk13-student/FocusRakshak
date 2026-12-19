@@ -22,8 +22,22 @@ const MIGRATE_LISTS = {
   funKeywords: FOCUS_DEFAULTS.funKeywords
 };
 
+// The shipped 1.8.1 default line, replaced in 1.8.2. Only a stored value that
+// still equals it is migrated — a quote you wrote yourself is never touched.
+const OLD_QUOTE = "You said you'd study. Is this moving you forward?";
+
+async function migrateQuote() {
+  const cur = await chrome.storage.sync.get({ quote: "" });
+  if (cur.quote === OLD_QUOTE) {
+    await chrome.storage.sync.set({ quote: DEFAULTS.quote });
+    return true;
+  }
+  return false;
+}
+
 chrome.runtime.onInstalled.addListener(async (details) => {
   if (details.reason !== "update" && details.reason !== "install") return;
+  await migrateQuote();
   const cur = await chrome.storage.sync.get(Object.keys(MIGRATE_LISTS));
   const next = {};
   for (const key of Object.keys(MIGRATE_LISTS)) {
@@ -34,14 +48,117 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   if (Object.keys(next).length) chrome.storage.sync.set(next);
 });
 
+/* ---------------- Settings context logging (v1.8.2) ---------------- */
+// The Log tab recorded events without recording the conditions they happened
+// under, so a quiet week and a broken week looked the same. These rows close
+// that gap. Nothing here changes guard behaviour; it only adds rows.
+//   type=settings         full effective settings snapshot (install/start/update)
+//   type=settings_change  one row per key changed, with old, new and default
+//   type=heartbeat        now carries version + settings fingerprint
+
+function trimVal(v, n) {
+  if (v === undefined || v === null) return "";
+  var s = typeof v === "string" ? v : JSON.stringify(v);
+  if (!s) return "";
+  return s.length > n ? s.slice(0, n) + "\u2026" : s;
+}
+
+async function logSettingsSnapshot(reason) {
+  try {
+    const s = await chrome.storage.sync.get(DEFAULTS);
+    const snap = focusSnapshot(s);
+    await doSync({
+      type: "settings",
+      date: dateOf(Date.now()),
+      ts: Date.now(),
+      kind: "snapshot",
+      what: reason || "snapshot",
+      why: snap.changed.length ? "changed: " + snap.changed.join(", ") : "all defaults",
+      from: "background",
+      meta: snap
+    });
+  } catch (e) {
+    /* logging must never break the guard */
+  }
+}
+
+function logSettingChanges(changes) {
+  Object.keys(changes)
+    .filter((k) => k in DEFAULTS)
+    .forEach((k) => {
+      const c = changes[k];
+      const def = DEFAULTS[k];
+      doSync({
+        type: "settings_change",
+        date: dateOf(Date.now()),
+        ts: Date.now(),
+        kind: k,
+        what: k,
+        why: trimVal(c.oldValue, 120) + " \u2192 " + trimVal(c.newValue, 120),
+        from: "settings",
+        meta: {
+          logSchema: FOCUS_LOG_SCHEMA,
+          key: k,
+          old: focusMask(k, c.oldValue),
+          new: focusMask(k, c.newValue),
+          default: focusMask(k, def),
+          isDefaultNow: JSON.stringify(c.newValue) === JSON.stringify(def),
+          at: new Date().toISOString()
+        }
+      });
+    });
+}
+
+chrome.runtime.onInstalled.addListener((d) => {
+  logSettingsSnapshot(d && d.reason ? d.reason : "install");
+});
+chrome.runtime.onStartup.addListener(() => logSettingsSnapshot("startup"));
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "sync") logSettingChanges(changes);
+});
+
+// Heartbeat: version + settings fingerprint, so two beats alone show whether
+// the settings moved in between.
+async function heartbeat() {
+  const s = await chrome.storage.sync.get(DEFAULTS);
+  const snap = focusSnapshot(s);
+  return doSync({
+    type: "heartbeat",
+    date: dateOf(Date.now()),
+    ts: Date.now(),
+    meta: {
+      v: chrome.runtime.getManifest().version,
+      logSchema: FOCUS_LOG_SCHEMA,
+      settingsHash: focusHash(JSON.stringify(snap.scalars) + JSON.stringify(snap.lists)),
+      changed: snap.changed
+    }
+  });
+}
+
 /* ---------------- Pomodoro nudge ---------------- */
+
+// ---- Pomodoro cycle state ----
+// phase = what you should be doing right now. "focus" runs for pomodoroMinutes,
+// "break" for breakMinutes; the alarm is re-created at each handover so the two
+// lengths can differ. Persisted, so a browser restart mid-block resumes the
+// right half of the cycle instead of restarting the count.
+const POMO_DEFAULT = { date: "", phase: "focus", focusCount: 0 };
+
+async function pomoState() {
+  const d = await chrome.storage.local.get({ pomodoroState: null });
+  const today = dateOf(Date.now());
+  const st = d.pomodoroState;
+  if (!st || st.date !== today) return { date: today, phase: "focus", focusCount: 0 };
+  return { date: today, phase: st.phase === "break" ? "break" : "focus", focusCount: st.focusCount || 0 };
+}
 
 async function schedule() {
   const s = await chrome.storage.sync.get(DEFAULTS);
   await chrome.alarms.clear("pomodoro");
-  if (s.pomodoroEnabled && Number(s.pomodoroMinutes) >= 1) {
-    chrome.alarms.create("pomodoro", { periodInMinutes: Number(s.pomodoroMinutes) });
-  }
+  if (!s.pomodoroEnabled) return;
+  const st = await pomoState();
+  const mins = st.phase === "break" ? Number(s.breakMinutes) || DEFAULTS.breakMinutes : Number(s.pomodoroMinutes) || DEFAULTS.pomodoroMinutes;
+  if (mins >= 1) chrome.alarms.create("pomodoro", { periodInMinutes: mins });
 }
 
 chrome.runtime.onInstalled.addListener(schedule);
@@ -51,8 +168,196 @@ chrome.storage.onChanged.addListener((_c, area) => {
 });
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === "pomodoro") fire();
-  if (a.name === "heartbeat")
-    doSync({ type: "heartbeat", date: dateOf(Date.now()), ts: Date.now() });
+  if (a.name === "heartbeat") heartbeat();
+  if (a.name === "sessionEnd") endSession("time up");
+});
+
+/* ---------------- Deep mode: session + network rules ---------------- */
+// A session is a promise with a clock on it: why you are here, for how long, and
+// whether you need YouTube for it. While it runs, deep mode closes the surfaces
+// that have no natural end — Shorts, embeds, the home feed, channel pages and
+// playlists — using declarativeNetRequest, which acts in the browser's network
+// layer before any page script runs.
+//
+// Search stays open when the session allows lectures, and it becomes the only
+// door: there is no feed to scroll, so every video has to be asked for by name.
+
+const DEEP_RULE_BASE = 900;
+const DEEP_RULE_MAX = DEEP_RULE_BASE + 60;
+const YT = "||youtube.com";
+
+function deepRuleId() {
+  return DEEP_RULE_BASE + 1;
+}
+
+// One redirect rule. `url` is used rather than `extensionPath` so the reason can
+// travel in the query string and the block page can explain itself.
+function redirectRule(reason, condition, priority) {
+  return {
+    id: 0, // assigned by the caller
+    priority: priority || 3,
+    action: {
+      type: "redirect",
+      redirect: { url: chrome.runtime.getURL("/blocked.html?reason=" + reason) }
+    },
+    condition
+  };
+}
+
+function deepRulesFor(session) {
+  const nav = ["main_frame", "sub_frame"];
+  const out = [];
+  let id = DEEP_RULE_BASE;
+
+  const add = (reason, condition, priority) => {
+    const r = redirectRule(reason, condition, priority);
+    r.id = id++;
+    out.push(r);
+  };
+
+  // Closed in every deep session, whatever the lecture answer.
+  add("shorts", { urlFilter: YT + "/shorts", resourceTypes: nav }, 5);
+  add("embed", { urlFilter: YT + "/embed/", resourceTypes: nav }, 5);
+  add("embed", { urlFilter: "||youtube-nocookie.com/", resourceTypes: nav }, 5);
+
+  if (session.lectures !== "yes") {
+    // No lectures needed: YouTube is closed outright, search included.
+    ["||youtube.com^", "||m.youtube.com^", "||music.youtube.com^", "||youtu.be^"].forEach((f) => {
+      add("youtube", { urlFilter: f, resourceTypes: nav }, 8);
+    });
+    return out;
+  }
+
+  // Lectures needed: search is the only door. Everything that exists to be
+  // browsed is closed; /results and /watch stay open.
+  add("feed", { regexFilter: "^https?://(www\\.|m\\.)?youtube\\.com/?(\\?.*)?$", resourceTypes: nav }, 4);
+  [
+    YT + "/feed",
+    YT + "/@",
+    YT + "/channel/",
+    YT + "/playlist",
+    YT + "/gaming",
+    YT + "/hashtag/",
+    "||m.youtube.com/feed",
+    "||m.youtube.com/@",
+    "||m.youtube.com/playlist"
+  ].forEach((f) => add("feed", { urlFilter: f, resourceTypes: nav }, 4));
+
+  return out;
+}
+
+async function applyDeepRules() {
+  if (!chrome.declarativeNetRequest) return;
+  const d = await chrome.storage.local.get({ session: null });
+  const s = d.session;
+  const live = s && s.deep && s.endsAt > Date.now();
+  const rules = live ? deepRulesFor(s) : [];
+  let removeRuleIds = [];
+  try {
+    const old = await chrome.declarativeNetRequest.getDynamicRules();
+    removeRuleIds = old.filter((r) => r.id >= DEEP_RULE_BASE && r.id < DEEP_RULE_MAX).map((r) => r.id);
+  } catch (e) {
+    removeRuleIds = [];
+  }
+  try {
+    await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds, addRules: rules });
+  } catch (e) {
+    // A rejected rule must never leave the session unenforced elsewhere.
+    console.warn("FocusRakshak: could not apply deep rules", e);
+  }
+}
+
+async function getSession() {
+  const d = await chrome.storage.local.get({ session: null });
+  return d.session || null;
+}
+
+async function logSession(event, session) {
+  try {
+    await doSync({
+      type: "session",
+      date: dateOf(Date.now()),
+      ts: Date.now(),
+      kind: event,
+      what: String(session.goal || "").slice(0, 120),
+      why: String(session.reason || (session.minutes + " min" ) || "").slice(0, 120),
+      from: (session.deep ? "deep" : "normal") + "/" + (session.lectures === "yes" ? "lectures" : "no-lectures"),
+      meta: {
+        logSchema: FOCUS_LOG_SCHEMA,
+        event,
+        goal: session.goal,
+        minutes: session.minutes,
+        lectures: session.lectures,
+        deep: !!session.deep,
+        startedAt: session.startedAt,
+        endsAt: session.endsAt,
+        endedAt: event === "end" ? Date.now() : null,
+        reason: session.reason || null,
+        v: chrome.runtime.getManifest().version
+      }
+    });
+  } catch (e) {
+    /* logging never blocks a session */
+  }
+}
+
+function broadcast(msg) {
+  chrome.tabs.query({}, (tabs) => {
+    (tabs || []).forEach((t) => {
+      if (t.id == null) return;
+      chrome.tabs.sendMessage(t.id, msg, () => void chrome.runtime.lastError);
+    });
+  });
+}
+
+async function startSession(session) {
+  if (!session || !session.endsAt) return { ok: false, error: "Malformed session." };
+  await chrome.storage.local.set({ session });
+  await applyDeepRules();
+  await chrome.alarms.clear("sessionEnd");
+  chrome.alarms.create("sessionEnd", { when: Math.max(Date.now() + 1000, session.endsAt) });
+  logSession("start", session);
+  broadcast({ type: "sessionChanged" });
+  return { ok: true };
+}
+
+async function endSession(reason) {
+  const s = await getSession();
+  await chrome.storage.local.set({ session: null });
+  await applyDeepRules();
+  await chrome.alarms.clear("sessionEnd");
+  if (s) logSession("end", Object.assign({}, s, { reason: reason || "ended" }));
+  broadcast({ type: "sessionChanged" });
+  return { ok: true };
+}
+
+function openSessionPrompt() {
+  const url = chrome.runtime.getURL("session.html");
+  chrome.tabs.query({}, (tabs) => {
+    const open = (tabs || []).find((t) => t.url === url || (t.url || "").startsWith(url));
+    if (open && open.id != null) {
+      chrome.tabs.update(open.id, { active: true });
+      return;
+    }
+    chrome.tabs.create({ url });
+  });
+}
+
+// Chrome start: ask the four questions again. An expired session is closed first
+// so the rules cannot outlive the clock.
+async function onStartupPrompt() {
+  const s = await chrome.storage.sync.get(DEFAULTS);
+  if (s.promptOnStartup === false) return;
+  const sess = await getSession();
+  if (sess && sess.endsAt > Date.now()) return; // already mid-session
+  if (sess) await endSession("time up while Chrome was closed");
+  openSessionPrompt();
+}
+
+chrome.runtime.onStartup.addListener(onStartupPrompt);
+chrome.runtime.onInstalled.addListener((d) => {
+  if (d.reason === "install") openSessionPrompt();
+  applyDeepRules();
 });
 
 /* ---------------- Removal resistance ---------------- */
@@ -85,6 +390,39 @@ chrome.storage.onChanged.addListener((_c, area) => {
 
 async function fire() {
   const s = await chrome.storage.sync.get(DEFAULTS);
+  const st = await pomoState();
+
+  const focusMins = Math.max(1, Number(s.pomodoroMinutes) || DEFAULTS.pomodoroMinutes);
+  const breakMins = Math.max(1, Number(s.breakMinutes) || DEFAULTS.breakMinutes);
+  const ending = st.phase; // the half of the cycle that just finished
+  const nextPhase = ending === "break" ? "focus" : "break";
+  const endingMins = ending === "break" ? breakMins : focusMins;
+  const nextMins = ending === "break" ? focusMins : breakMins;
+  const focusCount = ending === "break" ? st.focusCount + 1 : st.focusCount;
+
+  // Advance first, then show. A dropped message can delay the card; it must
+  // never stall the cycle.
+  await chrome.storage.local.set({
+    pomodoroState: { date: dateOf(Date.now()), phase: nextPhase, focusCount }
+  });
+  await schedule();
+
+  const text =
+    ending === "break"
+      ? s.breakText || DEFAULTS.breakText
+      : s.reminderText || DEFAULTS.reminderText;
+
+  const payload = {
+    type: "pomodoro",
+    phase: ending,
+    minutes: endingMins,
+    focusCount,
+    nextPhase,
+    nextMinutes: nextMins,
+    text,
+    seconds: Number(s.reminderSeconds) || DEFAULTS.reminderSeconds,
+    size: Number(s.reminderSize) || DEFAULTS.reminderSize
+  };
 
   let win = null;
   try {
@@ -96,25 +434,24 @@ async function fire() {
 
   if (win && win.focused && tab && tab.id != null) {
     try {
-      await chrome.tabs.sendMessage(tab.id, {
-        type: "pomodoro",
-        text: s.reminderText,
-        seconds: s.reminderSeconds,
-        size: s.reminderSize
-      });
+      await chrome.tabs.sendMessage(tab.id, payload);
       return; // overlay shown inside the page
     } catch (e) {
       /* no content script there — fall through to a notification */
     }
   }
-  notify(s.reminderText);
+  notify(text, ending, focusCount, nextMins);
 }
 
-function notify(text) {
+function notify(text, phase, focusCount, nextMins) {
+  const head =
+    phase === "break"
+      ? "Break over \u00b7 focus block " + (focusCount || 1) + " today"
+      : "Focus block over \u00b7 " + (nextMins || DEFAULTS.breakMinutes) + "-minute break";
   chrome.notifications.create("focusrakshak-" + Date.now(), {
     type: "basic",
     iconUrl: "icons/icon128.png",
-    title: "FocusRakshak",
+    title: "FocusRakshak \u2014 " + head,
     message: text || DEFAULTS.reminderText,
     priority: 2
   });
@@ -242,7 +579,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       kind: "test",
       what: "FocusRakshak test row",
       why: "setup check",
-      from: "popup"
+      from: "popup",
+      meta: { logSchema: FOCUS_LOG_SCHEMA, v: chrome.runtime.getManifest().version }
     }).then(sendResponse);
     return true;
   }
@@ -251,9 +589,31 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     doSync({
       type: "remove_attempt",
       date: dateOf(Date.now()),
-      ts: Date.now()
+      ts: Date.now(),
+      meta: { logSchema: FOCUS_LOG_SCHEMA, v: chrome.runtime.getManifest().version }
     }).then(sendResponse);
     return true;
+  }
+
+  if (msg.type === "startSession") {
+    startSession(msg.session).then(sendResponse);
+    return true;
+  }
+
+  if (msg.type === "endSession") {
+    endSession(msg.reason || "ended from the toolbar").then(sendResponse);
+    return true;
+  }
+
+  if (msg.type === "openSessionPrompt") {
+    openSessionPrompt();
+    sendResponse({ ok: true });
+    return false;
+  }
+
+  if (msg.type === "skipSessionPrompt") {
+    sendResponse({ ok: true });
+    return false;
   }
 
   if (msg.type === "reportConfig") {

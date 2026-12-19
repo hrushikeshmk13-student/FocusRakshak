@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
   "name": "FocusRakshak",
-  "version": "1.8.1",
+  "version": "1.8.2",
   "description": "Traction-or-distraction guard + Pomodoro nudges, with a private local journal.",
   "permissions": [
     "storage",
     "alarms",
-    "notifications"
+    "notifications",
+    "declarativeNetRequest"
   ],
   "host_permissions": [
     "<all_urls>"
@@ -39,5 +40,16 @@
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
-  }
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "blocked.html",
+        "blocked.js"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ]
 }

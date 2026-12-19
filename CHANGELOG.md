@@ -11,6 +11,94 @@ The patch number is not rolled on automatically.
 version from `chrome.runtime.getManifest()`, so bumping the manifest is the only
 edit a release needs.
 
+## 1.8.2 — 2026-12-19
+
+**The log now records the conditions, not only the events.** A quiet week and a
+broken week used to look identical in the Sheet: both were an empty stretch of
+`distraction` rows. Every row now carries a `meta` JSON cell, and three new row
+types say what the extension was doing at the time.
+
+- **`type=settings` — full effective settings snapshot.** Logged on install,
+  update and every browser start. Scalars verbatim; lists as `count` + `hash` so
+  no keyword list is copied into the Sheet. `syncUrl` is masked to `set`/`empty`.
+  `changed` names every key that differs from `FOCUS_DEFAULTS`.
+- **`type=settings_change` — one row per key changed**, with `old`, `new`,
+  `default` and `isDefaultNow`. Fires on every `storage.sync` write, so a
+  threshold edited in the popup is no longer invisible to the weekly read-out.
+- **`type=card` — every guard decision**, including `kind=suppressed` rows for a
+  trigger that was met but showed no card (inside a pass window, or a card was
+  already open). This is the row that separates "blocked" from "missed".
+- **`type=entry` and `type=pass` rows gain context**: host, path, page title,
+  channel, visible seconds, passes left, passes used today, cooldown remaining.
+- **`type=pass` rows now carry `ts`.** They never did — every pass in the Sheet
+  had an empty timestamp, so passes could not be placed in time.
+- **Heartbeats carry `v` and `settingsHash`**, so two beats alone show whether
+  the settings moved in between.
+- **Apps Script: new `meta` column (11th).** Added in place by `ensureLog()`, so
+  existing rows and any analysis reading the first ten columns by name are
+  untouched. Re-deploy the web app after pasting the new `Code.gs`.
+
+No guard behaviour changed: same triggers, same thresholds, same classifier.
+This release only adds rows.
+
+### Deep mode, sessions and the first-run questions
+
+- **A session is the unit of intent.** Why you are here, for how long, and whether
+  you need YouTube lectures. It lives in `chrome.storage.local`, ends on a
+  `chrome.alarms` deadline, and is written to the Sheet as `type=session`
+  (start and end, with goal, minutes, lectures and deep).
+- **First-run setup is the same page.** On install, `session.html` opens with
+  nothing pre-selected: pick a goal (or type one), pick a length, answer the
+  lecture question, choose a line for the card from five, or write your own.
+  On later Chrome starts it reopens and restores the last answers, so a session
+  is two clicks.
+- **The card repeats the goal back.** The alert card now carries
+  `Here for: <goal> · <n> min left`, uses the session's line instead of the
+  stored quote, and deep mode always hides the YouTube recommendations rail.
+- **Deep mode closes what has no end**, via `declarativeNetRequest` in the
+  network layer, before any page script runs:
+  - `/shorts/*` — closed in every deep session, whatever the lecture answer.
+  - `/embed/*` and `youtube-nocookie.com` — the same video in a frame is still
+    the same video, so frames are closed too.
+  - **No lectures** → every youtube.com page, search included.
+  - **Lectures allowed** → search is the only door: home, `/feed`, `@channel`,
+    `/channel/`, `/playlist`, `/gaming` and `/hashtag/` are closed; `/results`
+    and `/watch` stay open, and with no feed there is no next video to fall into.
+  - Single-page navigations (clicking a Short, the logo, a sidebar card) are
+    caught by the content script, which `declarativeNetRequest` cannot see.
+- **Every block explains itself.** The redirect lands on `blocked.html`, which
+  names the door that was closed, repeats the goal and the time left, and — only
+  when the session allows lectures — offers one way forward: a search box.
+- Popup gains a live session card: goal, countdown, lecture answer, and
+  New/End buttons.
+
+### Popup, Pomodoro and the default line
+
+- **Popup rebuilt in glass.** 366 px wide, gradient backdrop on a fixed layer,
+  translucent cards with a blurred backdrop, 19–26 px radii, pill inputs with a
+  focus ring, and a live preview of the line that will appear on the card.
+  Organised into nine collapsible sections with a sticky header and a sticky save
+  bar; the repeated two-column rows collapsed into one `.grid` component, so the
+  same 45 controls take noticeably less markup and less scrolling.
+- **Default line rewritten.** `quote` is now "You came here on purpose. Is it
+  still on purpose?" A stored quote that still equals the 1.8.1 default is
+  migrated on update; a quote you wrote yourself is never touched.
+- **Pomodoro is now a cycle, not a nag.** Focus blocks and breaks alternate
+  (`pomodoroMinutes` / new `breakMinutes`), the phase is persisted per day, and
+  the alarm period changes with the phase. The card shows which block ended, the
+  day's focus-block count, what comes next, and a bar that drains over the
+  remaining seconds. New `breakText` setting; `reminderText` is the focus-phase
+  text. Both defaults are longer and say what to actually do.
+- **Fixed: the card filled 75% across but not down.** `reminderSize` set width
+  only, so a large value produced a wide, thin strip. Size now drives both axes
+  and the card uses `min-height`, so it fills its share of the screen and still
+  grows for long text instead of clipping it. `box-sizing: border-box` keeps the
+  padding inside the percentage. Measured in Chrome: size 75 → 75.0% × 75.0%,
+  centred, no overflow; the 75 vw/vh variant on exempt pages likewise.
+- Pomodoro cards are logged too (`type=pomodoro`, with phase, block count, next
+  phase and size), so the weekly read-out can line a distraction up against a
+  block ending.
+
 ## 1.8.1 — 2026-12-06
 
 - **`funKeywords` rebuilt from the 590-title corpus.** 25 → 60 single words, no

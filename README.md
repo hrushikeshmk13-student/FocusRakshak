@@ -143,11 +143,13 @@ forced pause (`pauseSeconds`) and is then subject to pass availability.
 | **Educational keywords** | lecture, derivation, JEE, … | Title/description scoring |
 | **Entertainment keywords** | prank, vlog, reaction, … | Title/description scoring |
 | **Hide recommendations sidebar** | on | Hides YouTube's right-hand related-videos rail on watch pages |
-| **Pomodoro enabled** | on | Periodic nudge on/off |
-| **Every N minutes** | 20 | Pomodoro interval |
-| **Show for (seconds)** | 3 | How long the nudge stays |
-| **Size (% of screen width)** | 20 | Nudge width (min 240 px) |
-| **Reminder text** | "Quick reset — breathe…" | Nudge text |
+| **Pomodoro enabled** | on | Focus/break cycle on/off |
+| **Focus block (min)** | 20 | Length of a focus block |
+| **Break (min)** | 5 | Length of the break that follows it |
+| **Stay on screen (sec)** | 6 | How long the card stays |
+| **Size (% of screen)** | 20 | Width **and** height of the card (min 240 px wide) |
+| **Focus text** | "Block done. Stand up, …" | Shown when a focus block ends |
+| **Break text** | "Break's over. Water, …" | Shown when a break ends |
 | **Sync webhook URL** | empty | Google Apps Script `/exec` URL (§10) |
 | **"Back to study" goes to** | https://www.google.com/ | Where the stop button sends you |
 
@@ -243,20 +245,66 @@ never-block list and releases the current video in one click.
 The unclassified default was changed from *entertainment* to *learning*: a wrong
 7-minute pass is far less harmful than blocking a genuine lecture at 2 minutes.
 
+## 6.5 Deep mode and sessions
+
+A **session** is the promise the extension holds you to: a goal, a length, and an
+answer to "do you need YouTube lectures?". It is set on `session.html`, which
+opens automatically on install and on every Chrome start (disable with
+`promptOnStartup`), and it ends on an alarm at `endsAt`.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `deepMode` | on | Close feeds, Shorts and embeds while the session runs |
+| `sessionMinutes` | 45 | Remembered length |
+| `sessionLectures` | no | `no` closes YouTube entirely; `yes` leaves search only |
+| `promptOnStartup` | on | Ask the four questions when Chrome starts |
+
+**What deep mode closes**, using `declarativeNetRequest` (network layer, before
+any page script runs) plus a content-script layer for YouTube's single-page
+navigations that network rules cannot see:
+
+| Surface | No lectures | Lectures allowed |
+|---|---|---|
+| `/shorts/*` | closed | closed |
+| `/embed/*`, `youtube-nocookie.com` | closed | closed |
+| home `/`, `/feed`, `/@channel`, `/channel/`, `/playlist`, `/gaming` | closed | closed |
+| `/results?search_query=` | closed | **open** |
+| `/watch` | closed | open |
+
+With no feed and no recommendations rail, a lecture has to be asked for by name —
+that is the difference between a session and a tab you drifted into. Each block
+lands on `blocked.html`, which names the door, repeats the goal and the time
+left, and offers a search box only when the session allows lectures.
+
+---
 ## 7. Pomodoro nudge
 
 Driven by the service worker (`chrome.alarms`, `periodInMinutes`), not a content
 timer — MV3 service workers are killed aggressively, so `setInterval` is not
 usable there.
 
+**Focus and break alternate.** The service worker keeps `{ phase, focusCount }`
+in `chrome.storage.local`, keyed by date. A `focus` phase runs for your focus
+block length, then hands over to a `break` phase for the break length; the alarm
+is re-created at each handover, so the two lengths can differ. The cycle advances
+**before** the card is shown, so a dropped message can delay a reminder but can
+never stall the cycle. A browser restart mid-block resumes the correct half.
+
 On each alarm:
 
 - If Chrome is **focused** and the active tab has a content script → the content
-  script draws a small centred card inside the page (width = your %, min 240 px),
-  auto-dismissing after the set seconds or on click.
+  script draws a centred glass card inside the page, auto-dismissing after the
+  set seconds or on click. It shows which block just ended, how many focus blocks
+  you have done today, what comes next, and a thin bar that drains over the
+  remaining time.
 - Otherwise (Chrome in the background, or a `chrome://` / Web Store tab) → a
   **system notification** via `chrome.notifications`, which the OS draws above
   other windows.
+
+**Size applies to both axes.** `reminderSize` is a percentage of the screen in
+width *and* height, and the card uses `min-height`, so a long reminder grows the
+card instead of being clipped. (Before 1.8.2 the size set width only — a large
+value produced a wide, thin strip: 75% across and nothing like 75% down.)
 
 The nudge adapts to the surface. On **exempt** pages (allow-URL, allow-domain,
 active target) it covers **75% of the page** (75vw x 75vh) and is **capped at 5
@@ -376,7 +424,29 @@ cannot read. The Sheet is the bridge — one outbound channel.
   legal from the extension.
 - The 302 redirect to `script.googleusercontent.com` is followed transparently.
 - Each save appends a row: `receivedAt, type, date, ts, kind, what, why, from,
-  passesUsed, shortsViewed`.
+  passesUsed, shortsViewed, meta`.
+
+### 10.4 What `meta` holds (v1.8.2)
+
+The ten columns say *what happened*. They never said *under what conditions*, so a
+quiet week and a broken week both looked like an empty stretch of `distraction`
+rows. Every row now also carries a JSON `meta` cell:
+
+| Row `type` | When it is written | What `meta` adds |
+|---|---|---|
+| `settings` | install, update, every browser start | full effective settings: scalars verbatim, lists as `count` + `hash`, `changed` = keys differing from defaults. `syncUrl` masked to `set`/`empty` |
+| `settings_change` | every `storage.sync` write | `key`, `old`, `new`, `default`, `isDefaultNow` |
+| `card` | each guard decision | trigger, page host/path/title/channel, visible seconds, passes left, pass/cooldown state, and for YouTube the classifier `category` with the video's watched seconds |
+| `card` with `kind=suppressed` | a trigger was met but no card appeared | why it was suppressed — inside a pass window, or a card was already open |
+| `entry` / `pass` | note saved, pass granted | the same page and pass context; `pass` rows also now carry `ts` |
+
+`kind=suppressed` is the row that separates "you were blocked" from "the guard
+never fired". Nothing in the guard changed to add this — same triggers, same
+thresholds, same classifier; the rows are new, the behaviour is not.
+
+The column is added **in place** by `ensureLog()` in `Code.gs`: if the header row
+has no `meta`, it is written into the next free column. Existing rows keep their
+ten cells, so anything reading columns by name keeps working.
 
 **Security note:** with *Who has access: Anyone*, anyone holding the URL can append
 rows to that sheet. Keep the URL private. It cannot read your sheet or touch
@@ -442,7 +512,8 @@ Edit the day and time to suit you.
 
 > Every Saturday at 10:00 IST, read the "FocusRakshak Log" Google Sheet, Log tab
 > (columns: receivedAt, type, date, ts, kind, what, why, from, passesUsed,
-> shortsViewed). Analyse the last 7 days: total distraction entries, the most
+> shortsViewed, meta). Read the `meta` column too: it carries the settings that
+> were live, so you can tell a quiet week from a week where the guard did not fire. Analyse the last 7 days: total distraction entries, the most
 > frequent 'what' triggers, the 'from' they were pulled away from, any time-of-day
 > or day-of-week pattern, traction vs distraction counts, passes used per day, and
 > the week-on-week trend. Give a short, warm read-out, end with one clear insight

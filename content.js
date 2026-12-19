@@ -93,8 +93,136 @@ function syncPost(payload) {
   }
 }
 
+// ---- Row context (v1.8.2) ------------------------------------------------
+// Every row now records the page, the clock and the pass state it was written
+// under. Without this the weekly read-out cannot tell "you were blocked" from
+// "the guard never fired" — both look like an empty sheet.
+
+const loggedOnce = {};
+
+function logOnce(key, payload, cooldownMinutes) {
+  const t = now();
+  const last = loggedOnce[key] || 0;
+  if (last && t - last < (cooldownMinutes == null ? 10 : cooldownMinutes) * 60000) return;
+  loggedOnce[key] = t;
+  syncPost(payload);
+}
+
+function pageMeta(extra) {
+  const v = isWatchPage() ? readVideoMeta() : { channel: "", title: "" };
+  const base = {
+    logSchema: FOCUS_LOG_SCHEMA,
+    v: chrome.runtime.getManifest().version,
+    host: location.hostname,
+    path: location.pathname.slice(0, 160),
+    url: location.href.slice(0, 300),
+    title: (v.title || document.title || "").slice(0, 200),
+    channel: (v.channel || "").slice(0, 120),
+    visibleSeconds: visibleSeconds,
+    passesLeft: passesLeft(),
+    passesUsedToday: daily ? daily.passesUsed || 0 : 0,
+    shortsSession: sessionViewed,
+    inPass: inPassWindow(),
+    cooldownMin: inCooldown() ? Math.ceil((cooldownUntil - now()) / 60000) : 0,
+    at: new Date().toISOString()
+  };
+  return Object.assign(base, extra || {});
+}
+
+// ---- Session intent -------------------------------------------------------
+// A deep-mode session carries the goal, the length and whether YouTube lectures
+// are needed. The card repeats the goal back, so the answer you gave is the one
+// you are held to.
+
+let session = null;
+let leavingForBlock = false;
+
+function sessionLive() {
+  return !!(session && session.endsAt && session.endsAt > Date.now());
+}
+
+function sessionLeftMin() {
+  if (!sessionLive()) return 0;
+  return Math.max(0, Math.round((session.endsAt - Date.now()) / 60000));
+}
+
+function sessionQuote() {
+  if (sessionLive() && session.quote) return session.quote;
+  return settings.quote || DEFAULTS.quote;
+}
+
+function intentText() {
+  if (!sessionLive()) return "";
+  const goal = String(session.goal || "").trim();
+  if (!goal) return "";
+  const left = sessionLeftMin();
+  return left > 0 ? "Here for: " + goal + " \u00b7 " + left + " min left" : "Time is up: " + goal;
+}
+
+function intentLine() {
+  const el = document.createElement("div");
+  el.className = "sg-intent";
+  el.textContent = intentText();
+  return el;
+}
+
+// Paths a deep session closes on YouTube. declarativeNetRequest already stops a
+// typed or pasted link; this catches the single-page navigations it cannot see
+// (clicking a Short, the logo, a sidebar card).
+const DEEP_CLOSED = [
+  /^\/$/,
+  /^\/feed(\/|$)/,
+  /^\/@/,
+  /^\/channel\//,
+  /^\/playlist/,
+  /^\/gaming(\/|$)/,
+  /^\/hashtag\//
+];
+
+function deepReason() {
+  if (!sessionLive() || !session.deep) return null;
+  if (!/(^|\.)youtube\.com$/.test(location.hostname)) return null;
+  const p = location.pathname;
+  if (/^\/shorts(\/|$)/.test(p)) return "shorts";
+  if (/^\/embed\//.test(p)) return "embed";
+  if (session.lectures !== "yes") return "youtube";
+  if (DEEP_CLOSED.some((re) => re.test(p))) return "feed";
+  return null;
+}
+
+function enforceDeep() {
+  if (leavingForBlock) return;
+  const reason = deepReason();
+  if (!reason) return;
+  leavingForBlock = true;
+  location.replace(chrome.runtime.getURL("blocked.html?reason=" + reason));
+}
+
+// Named apart from the site-session loader below, which also owns "loadSession".
+function refreshSession() {
+  chrome.storage.local.get({ session: null }, (d) => {
+    session = d.session || null;
+    applyYtSidebar();
+    enforceDeep();
+  });
+}
+
+chrome.storage.onChanged.addListener((c, area) => {
+  if (area === "local" && c.session) {
+    session = c.session.newValue || null;
+    applyYtSidebar();
+    enforceDeep();
+  }
+});
+
+chrome.runtime.onMessage.addListener((msg) => {
+  if (!msg) return;
+  if (msg.type === "sessionChanged") refreshSession();
+});
+
 chrome.storage.sync.get(DEFAULTS, (s) => {
   settings = s;
+  refreshSession();
   start();
 });
 
@@ -337,6 +465,32 @@ function videoGuard() {
 }
 
 function blockVideo(titleText, msgText, channel) {
+  // The guard re-asserts the block every second while you stay over the limit,
+  // so this is logged once per video per 10 minutes, not once per tick.
+  logOnce(
+    "block:" + (videoState && videoState.id),
+    {
+      type: "card",
+      date: todayKey(),
+      ts: now(),
+      kind: "distraction",
+      what: "video:" + (videoState ? videoState.category : "unknown"),
+      why: msgText,
+      from: channel || "",
+      meta: pageMeta({
+        trigger: "video",
+        blockTitle: titleText,
+        videoId: videoState ? videoState.id : "",
+        category: videoState ? videoState.category : "",
+        watchedSeconds: videoState ? videoState.watched : null,
+        funMinutes: settings.funMinutes,
+        moderateMinutes: settings.moderateMinutes,
+        moderateDailyMinutes: settings.moderateDailyMinutes,
+        moderateSecondsToday: videoDaily ? videoDaily.moderateSeconds : null
+      })
+    },
+    10
+  );
   showBlock(titleText, msgText);
   addAllowChannelButton(channel);
 }
@@ -374,14 +528,18 @@ function addAllowChannelButton(channel) {
 }
 
 function applyYtSidebar() {
+  // Deep mode always hides the recommendations rail: with no "up next" column
+  // there is no next video, which is the point.
+  const deep = sessionLive() && session.deep;
   const on =
-    !!settings.hideYouTubeSidebar && /(^|\.)youtube\.com$/.test(location.hostname);
+    (!!settings.hideYouTubeSidebar || deep) && /(^|\.)youtube\.com$/.test(location.hostname);
   document.documentElement.classList.toggle("sg-hide-yt-sidebar", on);
 }
 
 function beat() {
   if (document.visibilityState !== "visible") return;
   rolloverIfNeeded();
+  enforceDeep();
   visibleSeconds++;
   if (visibleSeconds % 5 === 0) {
     persistSession();
@@ -391,6 +549,20 @@ function beat() {
   // Strict block wins over everything.
   if (isBlocked()) {
     hideAlert();
+    logOnce(
+      "blockurl:" + location.hostname,
+      {
+        type: "card",
+        date: todayKey(),
+        ts: now(),
+        kind: "distraction",
+        what: "blocked-url",
+        why: "page is on the strict block list",
+        from: location.hostname,
+        meta: pageMeta({ trigger: "blockUrls" })
+      },
+      30
+    );
     showBlock("Blocked", "This page is on your strict block list.");
     return;
   }
@@ -422,7 +594,7 @@ function beat() {
       persistDaily();
       persistSession();
     }
-    if (!overlay && !inPassWindow() && sessionViewed >= nextShortAlertAt) return showAlert();
+    if (!overlay && !inPassWindow() && sessionViewed >= nextShortAlertAt) return showAlert("shorts");
   } else if (lastShortId !== null) {
     lastShortId = null;
     sessionViewed = 0;
@@ -431,7 +603,26 @@ function beat() {
   }
 
   // Time-based trigger (everywhere else).
-  if (!overlay && !inPassWindow() && nextAlertAt != null && visibleSeconds >= nextAlertAt) showAlert();
+  if (!overlay && !inPassWindow() && nextAlertAt != null && visibleSeconds >= nextAlertAt) {
+    showAlert("time");
+  } else if (nextAlertAt != null && visibleSeconds >= nextAlertAt) {
+    // The trigger condition was met but no card appeared. Record it once every
+    // 30 minutes: this is the row that separates a blocked week from a missed one.
+    logOnce(
+      "suppressed:time",
+      {
+        type: "card",
+        date: todayKey(),
+        ts: now(),
+        kind: "suppressed",
+        what: "time",
+        why: inPassWindow() ? "inside a pass window" : "a card was already open",
+        from: location.hostname,
+        meta: pageMeta({ trigger: "time", nextAlertAt: nextAlertAt })
+      },
+      30
+    );
+  }
 }
 
 function passesLine() {
@@ -499,11 +690,31 @@ function refreshTractionGate() {
   }
 }
 
-function showAlert() {
+function showAlert(reason) {
   if (overlay && document.body.contains(overlay)) return;
 
   // A block card uses the same overlay id, so only one may exist at a time.
   hideBlock();
+
+  logOnce(
+    "card:" + (reason || "time"),
+    {
+      type: "card",
+      date: todayKey(),
+      ts: now(),
+      kind: "distraction",
+      what: reason || "time",
+      why: "card shown",
+      from: location.hostname,
+      meta: pageMeta({
+        trigger: reason || "time",
+        dwellMinutes: settings.dwellMinutes,
+        alertMinutes: settings.alertMinutes,
+        limit: settings.limit
+      })
+    },
+    1
+  );
 
   overlay = document.createElement("div");
   overlay.id = "sg-overlay";
@@ -513,7 +724,7 @@ function showAlert() {
 
   const quote = document.createElement("div");
   quote.className = "sg-quote";
-  quote.textContent = settings.quote;
+  quote.textContent = sessionQuote();
 
   const question = document.createElement("div");
   question.className = "sg-question";
@@ -562,6 +773,8 @@ function showAlert() {
   report.addEventListener("click", () => window.open(chrome.runtime.getURL("report.html"), "_blank"));
 
   card.append(quote, question, sub, timer, subject, actions, passes, note, journal, report);
+  // The goal you set, repeated at the moment it matters.
+  if (sessionLive() && intentText()) card.insertBefore(intentLine(), timer);
   overlay.appendChild(card);
   (document.body || document.documentElement).appendChild(overlay);
 
@@ -610,7 +823,12 @@ function buildNoteForm() {
         setTimeout(() => (save.textContent = "Save note"), 1500);
       });
     });
-    syncPost({ type: "entry", date: todayKey(), ...entry });
+    syncPost({
+      type: "entry",
+      date: todayKey(),
+      ...entry,
+      meta: pageMeta({ source: "note form", kind: entry.kind, trigger: wrap.dataset.kind || "note" })
+    });
   });
 
   const back = document.createElement("button");
@@ -679,11 +897,21 @@ function onTraction() {
   syncPost({
     type: "pass",
     date: daily.date,
+    ts: now(),
     kind: "traction",
     what: subject,
     passesUsed: daily.passesUsed,
     minutes: settings.passMinutes,
-    shortsViewed: daily.shortsViewed || 0
+    shortsViewed: daily.shortsViewed || 0,
+    meta: pageMeta({
+      subject: subject,
+      passMinutes: settings.passMinutes,
+      dailyPasses: settings.dailyPasses,
+      passesLeft: passesLeft(),
+      cooldownAfterShorts: settings.cooldownAfterShorts,
+      cooldownMinutes: settings.cooldownMinutes,
+      passUntil: passUntil
+    })
   });
 
   // Local copy, so the journal can show what the pass was for even with no
@@ -787,35 +1015,81 @@ function hideBlock() {
 let pomodoroEl = null;
 let pomodoroTimer = null;
 
-function showPomodoro(text, seconds, size, big) {
-  if (pomodoroEl) pomodoroEl.remove();
-  if (pomodoroTimer) clearTimeout(pomodoroTimer);
+const POMO_LABEL = { focus: "Focus block done", break: "Break done" };
+
+function showPomodoro(o) {
+  dismissPomodoro();
+
+  const pct = Math.max(10, Math.min(80, Number(o.size) || DEFAULTS.reminderSize));
 
   const el = document.createElement("div");
   el.id = "sg-pomodoro";
-  if (big) {
-    el.classList.add("sg-pomo-big");
-    el.style.width = "75vw";
-    el.style.height = "75vh";
-  } else {
-    const pct = Math.max(10, Math.min(80, Number(size) || 20));
-    el.style.width = "max(240px, " + pct + "vw)";
-  }
+  if (o.big) el.classList.add("sg-pomo-big");
+  el.style.setProperty("--sg-pomo-pct", String(pct));
+
+  // Size drives BOTH axes. Before 1.8.2 it set width only, so a large value
+  // gave a wide, thin strip — 75% across and nothing like 75% down. min-height
+  // rather than height, so long reminder text grows the card instead of being
+  // clipped by it. The 75vw/75vh variant is used on exempt and target pages.
+  el.style.width = o.big ? "75vw" : "max(240px, " + pct + "vw)";
+  el.style.minHeight = o.big ? "75vh" : "max(96px, " + pct + "vh)";
 
   const label = document.createElement("div");
   label.className = "sg-pomo-label";
-  label.textContent = "Pomodoro";
+  label.textContent =
+    (POMO_LABEL[o.phase] || "Pomodoro") + " \u00b7 " + (Number(o.minutes) || 0) + " min";
 
   const body = document.createElement("div");
   body.className = "sg-pomo-text";
-  body.textContent = text || DEFAULTS.reminderText;
+  body.textContent = o.text || DEFAULTS.reminderText;
 
-  el.append(label, body);
+  const sub = document.createElement("div");
+  sub.className = "sg-pomo-sub";
+  const n = Number(o.focusCount) || 0;
+  sub.textContent =
+    (n ? "Focus block " + n + " today" : "Pomodoro") +
+    " \u00b7 next: " + (Number(o.nextMinutes) || DEFAULTS.breakMinutes) + "-min " +
+    (o.nextPhase === "break" ? "break" : "focus") +
+    " \u00b7 click to dismiss";
+
+  const bar = document.createElement("div");
+  bar.className = "sg-pomo-bar";
+  const fill = document.createElement("i");
+  bar.append(fill);
+
+  el.append(label, body, sub, bar);
   el.addEventListener("click", dismissPomodoro);
   (document.body || document.documentElement).appendChild(el);
   pomodoroEl = el;
 
-  pomodoroTimer = setTimeout(dismissPomodoro, Math.max(1, Number(seconds) || 3) * 1000);
+  // The bar drains over exactly the time the card stays up, so the auto-dismiss
+  // is visible instead of surprising.
+  const ms = Math.max(1, Number(o.seconds) || DEFAULTS.reminderSeconds) * 1000;
+  fill.style.transition = "width " + ms + "ms linear";
+  setTimeout(() => {
+    fill.style.width = "0%";
+  }, 20);
+  pomodoroTimer = setTimeout(dismissPomodoro, ms);
+
+  syncPost({
+    type: "pomodoro",
+    date: todayKey(),
+    ts: now(),
+    kind: o.phase === "break" ? "break" : "focus",
+    what: "pomodoro",
+    why: o.big ? "exempt page \u2014 large card" : "normal page",
+    from: location.hostname,
+    meta: pageMeta({
+      phase: o.phase,
+      minutes: o.minutes,
+      focusCount: n,
+      nextPhase: o.nextPhase,
+      nextMinutes: o.nextMinutes,
+      seconds: ms / 1000,
+      sizePct: pct,
+      big: !!o.big
+    })
+  });
 }
 
 function dismissPomodoro() {
@@ -834,11 +1108,11 @@ chrome.runtime.onMessage.addListener((msg) => {
   if (isBlocked()) return; // the block card already owns the screen
 
   const allowed = isUrlAllowed() || isAllowlisted(location.hostname) || !!activeTarget();
-  const base = Math.max(1, Number(msg.seconds) || 3);
-  // Allowed surfaces: big (75% of the page) and capped at 5 s.
+  const base = Math.max(1, Number(msg.seconds) || DEFAULTS.reminderSeconds);
+  // Exempt surfaces: big (75% both ways) and capped at 5 s.
   // Everywhere else: at least 5 s.
   const secs = allowed ? Math.min(base, 5) : Math.max(base, 5);
-  showPomodoro(msg.text, secs, msg.size, allowed);
+  showPomodoro(Object.assign({}, msg, { seconds: secs, big: allowed }));
 });
 
 // Flush state on unload so a refresh cannot wipe the session.
