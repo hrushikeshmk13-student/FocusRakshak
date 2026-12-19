@@ -93,6 +93,42 @@ function syncPost(payload) {
   }
 }
 
+// ---- Row context (v1.8.2) ------------------------------------------------
+// Every row now records the page, the clock and the pass state it was written
+// under. Without this the weekly read-out cannot tell "you were blocked" from
+// "the guard never fired" — both look like an empty sheet.
+
+const loggedOnce = {};
+
+function logOnce(key, payload, cooldownMinutes) {
+  const t = now();
+  const last = loggedOnce[key] || 0;
+  if (last && t - last < (cooldownMinutes == null ? 10 : cooldownMinutes) * 60000) return;
+  loggedOnce[key] = t;
+  syncPost(payload);
+}
+
+function pageMeta(extra) {
+  const v = isWatchPage() ? readVideoMeta() : { channel: "", title: "" };
+  const base = {
+    logSchema: FOCUS_LOG_SCHEMA,
+    v: chrome.runtime.getManifest().version,
+    host: location.hostname,
+    path: location.pathname.slice(0, 160),
+    url: location.href.slice(0, 300),
+    title: (v.title || document.title || "").slice(0, 200),
+    channel: (v.channel || "").slice(0, 120),
+    visibleSeconds: visibleSeconds,
+    passesLeft: passesLeft(),
+    passesUsedToday: daily ? daily.passesUsed || 0 : 0,
+    shortsSession: sessionViewed,
+    inPass: inPassWindow(),
+    cooldownMin: inCooldown() ? Math.ceil((cooldownUntil - now()) / 60000) : 0,
+    at: new Date().toISOString()
+  };
+  return Object.assign(base, extra || {});
+}
+
 chrome.storage.sync.get(DEFAULTS, (s) => {
   settings = s;
   start();
@@ -337,6 +373,32 @@ function videoGuard() {
 }
 
 function blockVideo(titleText, msgText, channel) {
+  // The guard re-asserts the block every second while you stay over the limit,
+  // so this is logged once per video per 10 minutes, not once per tick.
+  logOnce(
+    "block:" + (videoState && videoState.id),
+    {
+      type: "card",
+      date: todayKey(),
+      ts: now(),
+      kind: "distraction",
+      what: "video:" + (videoState ? videoState.category : "unknown"),
+      why: msgText,
+      from: channel || "",
+      meta: pageMeta({
+        trigger: "video",
+        blockTitle: titleText,
+        videoId: videoState ? videoState.id : "",
+        category: videoState ? videoState.category : "",
+        watchedSeconds: videoState ? videoState.watched : null,
+        funMinutes: settings.funMinutes,
+        moderateMinutes: settings.moderateMinutes,
+        moderateDailyMinutes: settings.moderateDailyMinutes,
+        moderateSecondsToday: videoDaily ? videoDaily.moderateSeconds : null
+      })
+    },
+    10
+  );
   showBlock(titleText, msgText);
   addAllowChannelButton(channel);
 }
@@ -391,6 +453,20 @@ function beat() {
   // Strict block wins over everything.
   if (isBlocked()) {
     hideAlert();
+    logOnce(
+      "blockurl:" + location.hostname,
+      {
+        type: "card",
+        date: todayKey(),
+        ts: now(),
+        kind: "distraction",
+        what: "blocked-url",
+        why: "page is on the strict block list",
+        from: location.hostname,
+        meta: pageMeta({ trigger: "blockUrls" })
+      },
+      30
+    );
     showBlock("Blocked", "This page is on your strict block list.");
     return;
   }
@@ -422,7 +498,7 @@ function beat() {
       persistDaily();
       persistSession();
     }
-    if (!overlay && !inPassWindow() && sessionViewed >= nextShortAlertAt) return showAlert();
+    if (!overlay && !inPassWindow() && sessionViewed >= nextShortAlertAt) return showAlert("shorts");
   } else if (lastShortId !== null) {
     lastShortId = null;
     sessionViewed = 0;
@@ -431,7 +507,26 @@ function beat() {
   }
 
   // Time-based trigger (everywhere else).
-  if (!overlay && !inPassWindow() && nextAlertAt != null && visibleSeconds >= nextAlertAt) showAlert();
+  if (!overlay && !inPassWindow() && nextAlertAt != null && visibleSeconds >= nextAlertAt) {
+    showAlert("time");
+  } else if (nextAlertAt != null && visibleSeconds >= nextAlertAt) {
+    // The trigger condition was met but no card appeared. Record it once every
+    // 30 minutes: this is the row that separates a blocked week from a missed one.
+    logOnce(
+      "suppressed:time",
+      {
+        type: "card",
+        date: todayKey(),
+        ts: now(),
+        kind: "suppressed",
+        what: "time",
+        why: inPassWindow() ? "inside a pass window" : "a card was already open",
+        from: location.hostname,
+        meta: pageMeta({ trigger: "time", nextAlertAt: nextAlertAt })
+      },
+      30
+    );
+  }
 }
 
 function passesLine() {
@@ -499,11 +594,31 @@ function refreshTractionGate() {
   }
 }
 
-function showAlert() {
+function showAlert(reason) {
   if (overlay && document.body.contains(overlay)) return;
 
   // A block card uses the same overlay id, so only one may exist at a time.
   hideBlock();
+
+  logOnce(
+    "card:" + (reason || "time"),
+    {
+      type: "card",
+      date: todayKey(),
+      ts: now(),
+      kind: "distraction",
+      what: reason || "time",
+      why: "card shown",
+      from: location.hostname,
+      meta: pageMeta({
+        trigger: reason || "time",
+        dwellMinutes: settings.dwellMinutes,
+        alertMinutes: settings.alertMinutes,
+        limit: settings.limit
+      })
+    },
+    1
+  );
 
   overlay = document.createElement("div");
   overlay.id = "sg-overlay";
@@ -610,7 +725,12 @@ function buildNoteForm() {
         setTimeout(() => (save.textContent = "Save note"), 1500);
       });
     });
-    syncPost({ type: "entry", date: todayKey(), ...entry });
+    syncPost({
+      type: "entry",
+      date: todayKey(),
+      ...entry,
+      meta: pageMeta({ source: "note form", kind: entry.kind, trigger: wrap.dataset.kind || "note" })
+    });
   });
 
   const back = document.createElement("button");
@@ -679,11 +799,21 @@ function onTraction() {
   syncPost({
     type: "pass",
     date: daily.date,
+    ts: now(),
     kind: "traction",
     what: subject,
     passesUsed: daily.passesUsed,
     minutes: settings.passMinutes,
-    shortsViewed: daily.shortsViewed || 0
+    shortsViewed: daily.shortsViewed || 0,
+    meta: pageMeta({
+      subject: subject,
+      passMinutes: settings.passMinutes,
+      dailyPasses: settings.dailyPasses,
+      passesLeft: passesLeft(),
+      cooldownAfterShorts: settings.cooldownAfterShorts,
+      cooldownMinutes: settings.cooldownMinutes,
+      passUntil: passUntil
+    })
   });
 
   // Local copy, so the journal can show what the pass was for even with no

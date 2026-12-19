@@ -11,6 +11,36 @@ The patch number is not rolled on automatically.
 version from `chrome.runtime.getManifest()`, so bumping the manifest is the only
 edit a release needs.
 
+## 1.8.2 — 2026-12-19
+
+**The log now records the conditions, not only the events.** A quiet week and a
+broken week used to look identical in the Sheet: both were an empty stretch of
+`distraction` rows. Every row now carries a `meta` JSON cell, and three new row
+types say what the extension was doing at the time.
+
+- **`type=settings` — full effective settings snapshot.** Logged on install,
+  update and every browser start. Scalars verbatim; lists as `count` + `hash` so
+  no keyword list is copied into the Sheet. `syncUrl` is masked to `set`/`empty`.
+  `changed` names every key that differs from `FOCUS_DEFAULTS`.
+- **`type=settings_change` — one row per key changed**, with `old`, `new`,
+  `default` and `isDefaultNow`. Fires on every `storage.sync` write, so a
+  threshold edited in the popup is no longer invisible to the weekly read-out.
+- **`type=card` — every guard decision**, including `kind=suppressed` rows for a
+  trigger that was met but showed no card (inside a pass window, or a card was
+  already open). This is the row that separates "blocked" from "missed".
+- **`type=entry` and `type=pass` rows gain context**: host, path, page title,
+  channel, visible seconds, passes left, passes used today, cooldown remaining.
+- **`type=pass` rows now carry `ts`.** They never did — every pass in the Sheet
+  had an empty timestamp, so passes could not be placed in time.
+- **Heartbeats carry `v` and `settingsHash`**, so two beats alone show whether
+  the settings moved in between.
+- **Apps Script: new `meta` column (11th).** Added in place by `ensureLog()`, so
+  existing rows and any analysis reading the first ten columns by name are
+  untouched. Re-deploy the web app after pasting the new `Code.gs`.
+
+No guard behaviour changed: same triggers, same thresholds, same classifier.
+This release only adds rows.
+
 ## 1.8.1 — 2026-12-06
 
 - **`funKeywords` rebuilt from the 590-title corpus.** 25 → 60 single words, no

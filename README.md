@@ -376,7 +376,29 @@ cannot read. The Sheet is the bridge — one outbound channel.
   legal from the extension.
 - The 302 redirect to `script.googleusercontent.com` is followed transparently.
 - Each save appends a row: `receivedAt, type, date, ts, kind, what, why, from,
-  passesUsed, shortsViewed`.
+  passesUsed, shortsViewed, meta`.
+
+### 10.4 What `meta` holds (v1.8.2)
+
+The ten columns say *what happened*. They never said *under what conditions*, so a
+quiet week and a broken week both looked like an empty stretch of `distraction`
+rows. Every row now also carries a JSON `meta` cell:
+
+| Row `type` | When it is written | What `meta` adds |
+|---|---|---|
+| `settings` | install, update, every browser start | full effective settings: scalars verbatim, lists as `count` + `hash`, `changed` = keys differing from defaults. `syncUrl` masked to `set`/`empty` |
+| `settings_change` | every `storage.sync` write | `key`, `old`, `new`, `default`, `isDefaultNow` |
+| `card` | each guard decision | trigger, page host/path/title/channel, visible seconds, passes left, pass/cooldown state, and for YouTube the classifier `category` with the video's watched seconds |
+| `card` with `kind=suppressed` | a trigger was met but no card appeared | why it was suppressed — inside a pass window, or a card was already open |
+| `entry` / `pass` | note saved, pass granted | the same page and pass context; `pass` rows also now carry `ts` |
+
+`kind=suppressed` is the row that separates "you were blocked" from "the guard
+never fired". Nothing in the guard changed to add this — same triggers, same
+thresholds, same classifier; the rows are new, the behaviour is not.
+
+The column is added **in place** by `ensureLog()` in `Code.gs`: if the header row
+has no `meta`, it is written into the next free column. Existing rows keep their
+ten cells, so anything reading columns by name keeps working.
 
 **Security note:** with *Who has access: Anyone*, anyone holding the URL can append
 rows to that sheet. Keep the URL private. It cannot read your sheet or touch
@@ -442,7 +464,8 @@ Edit the day and time to suit you.
 
 > Every Saturday at 10:00 IST, read the "FocusRakshak Log" Google Sheet, Log tab
 > (columns: receivedAt, type, date, ts, kind, what, why, from, passesUsed,
-> shortsViewed). Analyse the last 7 days: total distraction entries, the most
+> shortsViewed, meta). Read the `meta` column too: it carries the settings that
+> were live, so you can tell a quiet week from a week where the guard did not fire. Analyse the last 7 days: total distraction entries, the most
 > frequent 'what' triggers, the 'from' they were pulled away from, any time-of-day
 > or day-of-week pattern, traction vs distraction counts, passes used per day, and
 > the week-on-week trend. Give a short, warm read-out, end with one clear insight

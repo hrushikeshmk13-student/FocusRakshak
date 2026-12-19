@@ -34,6 +34,93 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   if (Object.keys(next).length) chrome.storage.sync.set(next);
 });
 
+/* ---------------- Settings context logging (v1.8.2) ---------------- */
+// The Log tab recorded events without recording the conditions they happened
+// under, so a quiet week and a broken week looked the same. These rows close
+// that gap. Nothing here changes guard behaviour; it only adds rows.
+//   type=settings         full effective settings snapshot (install/start/update)
+//   type=settings_change  one row per key changed, with old, new and default
+//   type=heartbeat        now carries version + settings fingerprint
+
+function trimVal(v, n) {
+  if (v === undefined || v === null) return "";
+  var s = typeof v === "string" ? v : JSON.stringify(v);
+  if (!s) return "";
+  return s.length > n ? s.slice(0, n) + "\u2026" : s;
+}
+
+async function logSettingsSnapshot(reason) {
+  try {
+    const s = await chrome.storage.sync.get(DEFAULTS);
+    const snap = focusSnapshot(s);
+    await doSync({
+      type: "settings",
+      date: dateOf(Date.now()),
+      ts: Date.now(),
+      kind: "snapshot",
+      what: reason || "snapshot",
+      why: snap.changed.length ? "changed: " + snap.changed.join(", ") : "all defaults",
+      from: "background",
+      meta: snap
+    });
+  } catch (e) {
+    /* logging must never break the guard */
+  }
+}
+
+function logSettingChanges(changes) {
+  Object.keys(changes)
+    .filter((k) => k in DEFAULTS)
+    .forEach((k) => {
+      const c = changes[k];
+      const def = DEFAULTS[k];
+      doSync({
+        type: "settings_change",
+        date: dateOf(Date.now()),
+        ts: Date.now(),
+        kind: k,
+        what: k,
+        why: trimVal(c.oldValue, 120) + " \u2192 " + trimVal(c.newValue, 120),
+        from: "settings",
+        meta: {
+          logSchema: FOCUS_LOG_SCHEMA,
+          key: k,
+          old: focusMask(k, c.oldValue),
+          new: focusMask(k, c.newValue),
+          default: focusMask(k, def),
+          isDefaultNow: JSON.stringify(c.newValue) === JSON.stringify(def),
+          at: new Date().toISOString()
+        }
+      });
+    });
+}
+
+chrome.runtime.onInstalled.addListener((d) => {
+  logSettingsSnapshot(d && d.reason ? d.reason : "install");
+});
+chrome.runtime.onStartup.addListener(() => logSettingsSnapshot("startup"));
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "sync") logSettingChanges(changes);
+});
+
+// Heartbeat: version + settings fingerprint, so two beats alone show whether
+// the settings moved in between.
+async function heartbeat() {
+  const s = await chrome.storage.sync.get(DEFAULTS);
+  const snap = focusSnapshot(s);
+  return doSync({
+    type: "heartbeat",
+    date: dateOf(Date.now()),
+    ts: Date.now(),
+    meta: {
+      v: chrome.runtime.getManifest().version,
+      logSchema: FOCUS_LOG_SCHEMA,
+      settingsHash: focusHash(JSON.stringify(snap.scalars) + JSON.stringify(snap.lists)),
+      changed: snap.changed
+    }
+  });
+}
+
 /* ---------------- Pomodoro nudge ---------------- */
 
 async function schedule() {
@@ -51,8 +138,7 @@ chrome.storage.onChanged.addListener((_c, area) => {
 });
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === "pomodoro") fire();
-  if (a.name === "heartbeat")
-    doSync({ type: "heartbeat", date: dateOf(Date.now()), ts: Date.now() });
+  if (a.name === "heartbeat") heartbeat();
 });
 
 /* ---------------- Removal resistance ---------------- */
@@ -242,7 +328,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       kind: "test",
       what: "FocusRakshak test row",
       why: "setup check",
-      from: "popup"
+      from: "popup",
+      meta: { logSchema: FOCUS_LOG_SCHEMA, v: chrome.runtime.getManifest().version }
     }).then(sendResponse);
     return true;
   }
@@ -251,7 +338,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     doSync({
       type: "remove_attempt",
       date: dateOf(Date.now()),
-      ts: Date.now()
+      ts: Date.now(),
+      meta: { logSchema: FOCUS_LOG_SCHEMA, v: chrome.runtime.getManifest().version }
     }).then(sendResponse);
     return true;
   }
