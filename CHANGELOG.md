@@ -41,6 +41,33 @@ types say what the extension was doing at the time.
 No guard behaviour changed: same triggers, same thresholds, same classifier.
 This release only adds rows.
 
+### Popup, Pomodoro and the default line
+
+- **Popup rebuilt in glass.** 366 px wide, gradient backdrop on a fixed layer,
+  translucent cards with a blurred backdrop, 19–26 px radii, pill inputs with a
+  focus ring, and a live preview of the line that will appear on the card.
+  Organised into nine collapsible sections with a sticky header and a sticky save
+  bar; the repeated two-column rows collapsed into one `.grid` component, so the
+  same 45 controls take noticeably less markup and less scrolling.
+- **Default line rewritten.** `quote` is now "You came here on purpose. Is it
+  still on purpose?" A stored quote that still equals the 1.8.1 default is
+  migrated on update; a quote you wrote yourself is never touched.
+- **Pomodoro is now a cycle, not a nag.** Focus blocks and breaks alternate
+  (`pomodoroMinutes` / new `breakMinutes`), the phase is persisted per day, and
+  the alarm period changes with the phase. The card shows which block ended, the
+  day's focus-block count, what comes next, and a bar that drains over the
+  remaining seconds. New `breakText` setting; `reminderText` is the focus-phase
+  text. Both defaults are longer and say what to actually do.
+- **Fixed: the card filled 75% across but not down.** `reminderSize` set width
+  only, so a large value produced a wide, thin strip. Size now drives both axes
+  and the card uses `min-height`, so it fills its share of the screen and still
+  grows for long text instead of clipping it. `box-sizing: border-box` keeps the
+  padding inside the percentage. Measured in Chrome: size 75 → 75.0% × 75.0%,
+  centred, no overflow; the 75 vw/vh variant on exempt pages likewise.
+- Pomodoro cards are logged too (`type=pomodoro`, with phase, block count, next
+  phase and size), so the weekly read-out can line a distraction up against a
+  block ending.
+
 ## 1.8.1 — 2026-12-06
 
 - **`funKeywords` rebuilt from the 590-title corpus.** 25 → 60 single words, no

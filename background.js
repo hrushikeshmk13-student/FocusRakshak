@@ -22,8 +22,22 @@ const MIGRATE_LISTS = {
   funKeywords: FOCUS_DEFAULTS.funKeywords
 };
 
+// The shipped 1.8.1 default line, replaced in 1.8.2. Only a stored value that
+// still equals it is migrated — a quote you wrote yourself is never touched.
+const OLD_QUOTE = "You said you'd study. Is this moving you forward?";
+
+async function migrateQuote() {
+  const cur = await chrome.storage.sync.get({ quote: "" });
+  if (cur.quote === OLD_QUOTE) {
+    await chrome.storage.sync.set({ quote: DEFAULTS.quote });
+    return true;
+  }
+  return false;
+}
+
 chrome.runtime.onInstalled.addListener(async (details) => {
   if (details.reason !== "update" && details.reason !== "install") return;
+  await migrateQuote();
   const cur = await chrome.storage.sync.get(Object.keys(MIGRATE_LISTS));
   const next = {};
   for (const key of Object.keys(MIGRATE_LISTS)) {
@@ -123,12 +137,28 @@ async function heartbeat() {
 
 /* ---------------- Pomodoro nudge ---------------- */
 
+// ---- Pomodoro cycle state ----
+// phase = what you should be doing right now. "focus" runs for pomodoroMinutes,
+// "break" for breakMinutes; the alarm is re-created at each handover so the two
+// lengths can differ. Persisted, so a browser restart mid-block resumes the
+// right half of the cycle instead of restarting the count.
+const POMO_DEFAULT = { date: "", phase: "focus", focusCount: 0 };
+
+async function pomoState() {
+  const d = await chrome.storage.local.get({ pomodoroState: null });
+  const today = dateOf(Date.now());
+  const st = d.pomodoroState;
+  if (!st || st.date !== today) return { date: today, phase: "focus", focusCount: 0 };
+  return { date: today, phase: st.phase === "break" ? "break" : "focus", focusCount: st.focusCount || 0 };
+}
+
 async function schedule() {
   const s = await chrome.storage.sync.get(DEFAULTS);
   await chrome.alarms.clear("pomodoro");
-  if (s.pomodoroEnabled && Number(s.pomodoroMinutes) >= 1) {
-    chrome.alarms.create("pomodoro", { periodInMinutes: Number(s.pomodoroMinutes) });
-  }
+  if (!s.pomodoroEnabled) return;
+  const st = await pomoState();
+  const mins = st.phase === "break" ? Number(s.breakMinutes) || DEFAULTS.breakMinutes : Number(s.pomodoroMinutes) || DEFAULTS.pomodoroMinutes;
+  if (mins >= 1) chrome.alarms.create("pomodoro", { periodInMinutes: mins });
 }
 
 chrome.runtime.onInstalled.addListener(schedule);
@@ -171,6 +201,39 @@ chrome.storage.onChanged.addListener((_c, area) => {
 
 async function fire() {
   const s = await chrome.storage.sync.get(DEFAULTS);
+  const st = await pomoState();
+
+  const focusMins = Math.max(1, Number(s.pomodoroMinutes) || DEFAULTS.pomodoroMinutes);
+  const breakMins = Math.max(1, Number(s.breakMinutes) || DEFAULTS.breakMinutes);
+  const ending = st.phase; // the half of the cycle that just finished
+  const nextPhase = ending === "break" ? "focus" : "break";
+  const endingMins = ending === "break" ? breakMins : focusMins;
+  const nextMins = ending === "break" ? focusMins : breakMins;
+  const focusCount = ending === "break" ? st.focusCount + 1 : st.focusCount;
+
+  // Advance first, then show. A dropped message can delay the card; it must
+  // never stall the cycle.
+  await chrome.storage.local.set({
+    pomodoroState: { date: dateOf(Date.now()), phase: nextPhase, focusCount }
+  });
+  await schedule();
+
+  const text =
+    ending === "break"
+      ? s.breakText || DEFAULTS.breakText
+      : s.reminderText || DEFAULTS.reminderText;
+
+  const payload = {
+    type: "pomodoro",
+    phase: ending,
+    minutes: endingMins,
+    focusCount,
+    nextPhase,
+    nextMinutes: nextMins,
+    text,
+    seconds: Number(s.reminderSeconds) || DEFAULTS.reminderSeconds,
+    size: Number(s.reminderSize) || DEFAULTS.reminderSize
+  };
 
   let win = null;
   try {
@@ -182,25 +245,24 @@ async function fire() {
 
   if (win && win.focused && tab && tab.id != null) {
     try {
-      await chrome.tabs.sendMessage(tab.id, {
-        type: "pomodoro",
-        text: s.reminderText,
-        seconds: s.reminderSeconds,
-        size: s.reminderSize
-      });
+      await chrome.tabs.sendMessage(tab.id, payload);
       return; // overlay shown inside the page
     } catch (e) {
       /* no content script there — fall through to a notification */
     }
   }
-  notify(s.reminderText);
+  notify(text, ending, focusCount, nextMins);
 }
 
-function notify(text) {
+function notify(text, phase, focusCount, nextMins) {
+  const head =
+    phase === "break"
+      ? "Break over \u00b7 focus block " + (focusCount || 1) + " today"
+      : "Focus block over \u00b7 " + (nextMins || DEFAULTS.breakMinutes) + "-minute break";
   chrome.notifications.create("focusrakshak-" + Date.now(), {
     type: "basic",
     iconUrl: "icons/icon128.png",
-    title: "FocusRakshak",
+    title: "FocusRakshak \u2014 " + head,
     message: text || DEFAULTS.reminderText,
     priority: 2
   });

@@ -12,7 +12,9 @@ var FOCUS_DEFAULTS = {
   alertEvery: 5,
   dailyPasses: 5,
   pauseSeconds: 15,
-  quote: "You said you'd study. Is this moving you forward?",
+  // The line on the card. Short, second person, no scolding — a question you
+  // answer yourself lands harder than an instruction.
+  quote: "You came here on purpose. Is it still on purpose?",
   studyUrl: "https://www.google.com/",
 
   // Exemptions and blocks
@@ -31,9 +33,15 @@ var FOCUS_DEFAULTS = {
   syncUrl: "",
   pomodoroEnabled: true,
   pomodoroMinutes: 20,
-  reminderSeconds: 3,
+  reminderSeconds: 6,
   reminderSize: 20,
-  reminderText: "Quick reset \u2014 breathe, then back to focus.",
+  // Pomodoro: focus blocks and breaks alternate. reminderText is shown when a
+  // focus block ends, breakText when a break ends.
+  reminderText:
+    "Block done. Stand up, roll your shoulders back, and look at something twenty feet away for twenty seconds \u2014 then decide what the next block is before you sit down.",
+  breakText:
+    "Break's over. Water, one slow breath, and name the one thing you're doing next \u2014 then start it.",
+  breakMinutes: 5,
 
   // Smart video guard (YouTube watch pages)
   hideYouTubeSidebar: true,

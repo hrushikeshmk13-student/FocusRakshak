@@ -3,206 +3,463 @@
   <head>
     <meta charset="utf-8" />
     <style>
+      /* ---- tokens ------------------------------------------------------- */
+      :root {
+        --glass: rgba(255, 255, 255, 0.055);
+        --glass-2: rgba(255, 255, 255, 0.085);
+        --line: rgba(255, 255, 255, 0.10);
+        --line-2: rgba(255, 255, 255, 0.17);
+        --ink: #f3f4f8;
+        --ink-dim: rgba(243, 244, 248, 0.64);
+        --ink-faint: rgba(243, 244, 248, 0.42);
+        --accent: #8b5cf6;
+        --accent-2: #22d3ee;
+        --warm: #e2a35c;
+        --r-xl: 24px;
+        --r-lg: 19px;
+        --r-md: 14px;
+        --r-sm: 10px;
+        --pad: 14px;
+      }
+
+      * { box-sizing: border-box; }
+
       body {
-        width: 330px;
+        width: 366px;
         margin: 0;
-        padding: 16px;
-        font: 14px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-        background: #0f0f12;
-        color: #eee;
+        padding: 0;
+        font: 13.5px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        color: var(--ink);
+        background: #0a0a0f;
       }
-      h1 { font-size: 15px; margin: 0 0 4px; }
-      .section { margin-top: 16px; padding-top: 12px; border-top: 1px solid #26262c; }
-      .section-title { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.55; }
-      label { display: block; margin: 12px 0 4px; font-size: 12px; opacity: 0.7; }
-      textarea, input {
-        width: 100%;
-        box-sizing: border-box;
-        background: #1b1b20;
-        color: #fff;
-        border: 1px solid #333;
-        border-radius: 8px;
-        padding: 8px;
-        font: 13px system-ui;
+      /* A fixed layer, so the colour survives scrolling — the popup scrolls, and
+         a background on <body> would scroll its blobs out of view. */
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        background:
+          radial-gradient(520px 340px at 4% -6%, rgba(139, 92, 246, 0.42), transparent 62%),
+          radial-gradient(460px 320px at 108% 6%, rgba(34, 211, 238, 0.26), transparent 60%),
+          radial-gradient(520px 380px at 50% 108%, rgba(226, 163, 92, 0.16), transparent 62%),
+          #0a0a0f;
       }
-      textarea { height: 64px; resize: vertical; }
-      .mono { font: 12px ui-monospace, Menlo, Consolas, monospace; }
-      .row { display: flex; gap: 8px; }
-      .row > div { flex: 1; }
-      .check { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
-      .check input { width: auto; }
-      button {
-        margin-top: 14px;
-        width: 100%;
-        padding: 10px;
-        border: 0;
-        border-radius: 8px;
-        background: #fff;
-        color: #111;
-        font-weight: 600;
+
+      /* ---- header ------------------------------------------------------- */
+      .top {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        padding: 15px var(--pad) 13px;
+        background: linear-gradient(180deg, rgba(10, 10, 15, 0.92), rgba(10, 10, 15, 0.55));
+        backdrop-filter: blur(16px) saturate(140%);
+        -webkit-backdrop-filter: blur(16px) saturate(140%);
+        border-bottom: 1px solid var(--line);
+      }
+      .mark {
+        width: 34px;
+        height: 34px;
+        border-radius: 12px;
+        background: linear-gradient(145deg, var(--accent), var(--accent-2));
+        box-shadow: 0 8px 22px rgba(139, 92, 246, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+        flex: none;
+      }
+      h1 { font-size: 15px; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
+      .sub { margin: 1px 0 0; font-size: 11.5px; color: var(--ink-faint); }
+
+      /* ---- glass cards -------------------------------------------------- */
+      .card {
+        margin: 12px var(--pad) 0;
+        border-radius: var(--r-lg);
+        border: 1px solid var(--line);
+        background: var(--glass);
+        backdrop-filter: blur(18px) saturate(150%);
+        -webkit-backdrop-filter: blur(18px) saturate(150%);
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        overflow: hidden;
+      }
+      .card > summary {
+        list-style: none;
         cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 12px 15px;
+        font-size: 11.5px;
+        font-weight: 700;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+        color: var(--ink-dim);
       }
-      button.ghost { background: #26262c; color: #eee; margin-top: 8px; }
-      button.warm { background: #b4763a; color: #fff; }
-      .status { font-size: 12px; opacity: 0.8; margin-top: 10px; min-height: 14px; word-break: break-word; }
-      .hint { font-size: 11px; opacity: 0.5; margin-top: 4px; }
-      .progress { font-size: 12px; opacity: 0.8; margin-top: 8px; white-space: pre-line; }
+      .card > summary::-webkit-details-marker { display: none; }
+      .card > summary::after {
+        content: "";
+        margin-left: auto;
+        width: 7px;
+        height: 7px;
+        border-right: 1.6px solid var(--ink-faint);
+        border-bottom: 1.6px solid var(--ink-faint);
+        transform: rotate(45deg) translateY(-2px);
+        transition: transform 0.18s ease;
+      }
+      .card[open] > summary::after { transform: rotate(225deg) translateY(-2px); }
+      .card > summary:hover { color: var(--ink); }
+      .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        flex: none;
+        background: linear-gradient(145deg, var(--accent), var(--accent-2));
+      }
+      .dot.warm { background: linear-gradient(145deg, var(--warm), #c9762f); }
+      .body { padding: 2px 15px 15px; }
+
+      /* ---- fields ------------------------------------------------------- */
+      label {
+        display: block;
+        margin: 11px 0 5px;
+        font-size: 11.5px;
+        color: var(--ink-dim);
+      }
+      .body > label:first-child, .body > .grid:first-child label { margin-top: 6px; }
+      input, textarea {
+        width: 100%;
+        background: rgba(255, 255, 255, 0.05);
+        color: var(--ink);
+        border: 1px solid var(--line);
+        border-radius: var(--r-sm);
+        padding: 9px 11px;
+        font: inherit;
+        transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+      }
+      input:hover, textarea:hover { border-color: var(--line-2); }
+      input:focus, textarea:focus {
+        outline: none;
+        border-color: rgba(139, 92, 246, 0.75);
+        background: rgba(255, 255, 255, 0.08);
+        box-shadow: 0 0 0 3.5px rgba(139, 92, 246, 0.17);
+      }
+      input[type="number"] { -moz-appearance: textfield; }
+      textarea { min-height: 62px; resize: vertical; line-height: 1.4; }
+      .mono { font: 11.5px/1.5 ui-monospace, Menlo, Consolas, monospace; }
+
+      .grid { display: grid; gap: 9px; }
+      .grid.two { grid-template-columns: 1fr 1fr; }
+      .grid.three { grid-template-columns: 1fr 1fr 1fr; }
+      .grid .field { min-width: 0; }
+      .grid .field label { margin-top: 11px; }
+
+      .hint { font-size: 11px; color: var(--ink-faint); margin-top: 6px; line-height: 1.4; }
+
+      /* toggle row */
+      .toggle {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 10px;
+        padding: 9px 11px;
+        border-radius: var(--r-md);
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid var(--line);
+        cursor: pointer;
+        font-size: 12.5px;
+        color: var(--ink-dim);
+      }
+      .toggle:hover { border-color: var(--line-2); color: var(--ink); }
+      .toggle input { width: auto; margin: 0; accent-color: var(--accent); }
+
+      /* live preview of the card quote */
+      .preview {
+        margin-top: 9px;
+        padding: 11px 13px;
+        border-radius: var(--r-md);
+        background: linear-gradient(145deg, rgba(139, 92, 246, 0.16), rgba(34, 211, 238, 0.10));
+        border: 1px solid rgba(139, 92, 246, 0.28);
+        font-size: 12.5px;
+        line-height: 1.45;
+        color: rgba(255, 255, 255, 0.9);
+        min-height: 38px;
+        word-break: break-word;
+      }
+      .preview::before {
+        content: "Preview";
+        display: block;
+        font-size: 9.5px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        margin-bottom: 4px;
+      }
+
+      /* ---- buttons ------------------------------------------------------ */
+      button {
+        font: inherit;
+        cursor: pointer;
+        border-radius: var(--r-md);
+        border: 1px solid var(--line);
+        background: var(--glass-2);
+        color: var(--ink);
+        padding: 10px 14px;
+        transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+      }
+      button:hover { background: rgba(255, 255, 255, 0.13); border-color: var(--line-2); }
+      button:active { transform: scale(0.985); }
+      button.primary {
+        background: linear-gradient(145deg, var(--accent), #6d3ff0);
+        border-color: transparent;
+        font-weight: 650;
+        color: #fff;
+        box-shadow: 0 10px 24px rgba(109, 63, 240, 0.35);
+      }
+      button.primary:hover { background: linear-gradient(145deg, #9a6cff, #7a4bff); }
+      button.warm {
+        background: linear-gradient(145deg, var(--warm), #c9762f);
+        border-color: transparent;
+        color: #1a1206;
+        font-weight: 650;
+      }
+      button.quiet { background: transparent; color: var(--ink-faint); font-size: 11.5px; }
+      button.quiet:hover { color: var(--ink-dim); background: rgba(255, 255, 255, 0.05); }
+
+      .btn-row { display: flex; gap: 8px; margin-top: 10px; }
+      .btn-row > button { flex: 1; margin: 0; }
+
+      .status {
+        font-size: 11.5px;
+        color: var(--ink-dim);
+        margin-top: 9px;
+        min-height: 15px;
+        word-break: break-word;
+      }
+      .progress { font-size: 11.5px; color: var(--ink-dim); margin-top: 8px; white-space: pre-line; }
+
+      /* ---- sticky save bar ---------------------------------------------- */
+      .bar {
+        position: sticky;
+        bottom: 0;
+        z-index: 5;
+        margin-top: 14px;
+        padding: 11px var(--pad) 13px;
+        background: linear-gradient(0deg, rgba(10, 10, 15, 0.97), rgba(10, 10, 15, 0.6));
+        backdrop-filter: blur(16px) saturate(140%);
+        -webkit-backdrop-filter: blur(16px) saturate(140%);
+        border-top: 1px solid var(--line);
+      }
+      .bar button { width: 100%; }
+      .bar .status { margin: 6px 0 0; text-align: center; min-height: 14px; }
+      .tail { height: 4px; }
     </style>
   </head>
   <body>
-    <h1 id="title">FocusRakshak</h1>
+    <header class="top">
+      <div class="mark"></div>
+      <div>
+        <h1 id="title">FocusRakshak</h1>
+        <p class="sub">Traction, not distraction.</p>
+      </div>
+    </header>
 
-    <label>Your quote (shown on the alert)</label>
-    <textarea id="quote"></textarea>
+    <details class="card" open>
+      <summary><span class="dot"></span>The card</summary>
+      <div class="body">
+        <label for="quote">The line on the alert</label>
+        <textarea id="quote" placeholder="Say it in your own words — it lands harder."></textarea>
+        <div class="preview" id="quotePreview"></div>
+      </div>
+    </details>
 
-    <div class="section">
-      <div class="section-title">Passes &amp; cooldown</div>
-      <div class="row">
-        <div>
-          <label>Passes per day</label>
-          <input id="dailyPasses" type="number" min="0" />
+    <details class="card" open>
+      <summary><span class="dot"></span>Passes &amp; cooldown</summary>
+      <div class="body">
+        <div class="grid two">
+          <div class="field">
+            <label for="dailyPasses">Passes per day</label>
+            <input id="dailyPasses" type="number" min="0" />
+          </div>
+          <div class="field">
+            <label for="passMinutes">Each pass buys (min)</label>
+            <input id="passMinutes" type="number" min="1" />
+          </div>
         </div>
-        <div>
-          <label>Each pass buys (min)</label>
-          <input id="passMinutes" type="number" min="1" />
+        <div class="grid two">
+          <div class="field">
+            <label for="cooldownAfterShorts">Cooldown after N Shorts</label>
+            <input id="cooldownAfterShorts" type="number" min="1" />
+          </div>
+          <div class="field">
+            <label for="cooldownMinutes">Cooldown lasts (min)</label>
+            <input id="cooldownMinutes" type="number" min="1" />
+          </div>
+        </div>
+        <div class="grid two">
+          <div class="field">
+            <label for="passCutoffHour">No passes after (hour)</label>
+            <input id="passCutoffHour" type="number" min="0" max="23" />
+          </div>
+          <div class="field">
+            <label for="passResumeHour">Passes resume (hour)</label>
+            <input id="passResumeHour" type="number" min="0" max="23" />
+          </div>
+        </div>
+        <label for="pauseSeconds">Forced pause before Traction (seconds)</label>
+        <input id="pauseSeconds" type="number" min="0" />
+        <div class="hint">Distraction is never paused — it opens the note form straight away.</div>
+      </div>
+    </details>
+
+    <details class="card">
+      <summary><span class="dot"></span>When the card fires</summary>
+      <div class="body">
+        <div class="grid two">
+          <div class="field">
+            <label for="dwellMinutes">First alert after (min)</label>
+            <input id="dwellMinutes" type="number" min="1" />
+          </div>
+          <div class="field">
+            <label for="alertMinutes">Re-alert every (min)</label>
+            <input id="alertMinutes" type="number" min="1" />
+          </div>
+        </div>
+        <div class="grid two">
+          <div class="field">
+            <label for="limit">Shorts before first alert</label>
+            <input id="limit" type="number" min="1" />
+          </div>
+          <div class="field">
+            <label for="alertEvery">Re-alert every N Shorts</label>
+            <input id="alertEvery" type="number" min="1" />
+          </div>
         </div>
       </div>
-      <div class="row">
-        <div>
-          <label>Cooldown after N Shorts</label>
-          <input id="cooldownAfterShorts" type="number" min="1" />
-        </div>
-        <div>
-          <label>Cooldown (min)</label>
-          <input id="cooldownMinutes" type="number" min="1" />
-        </div>
+    </details>
+
+    <details class="card">
+      <summary><span class="dot"></span>Quiet places &amp; hard blocks</summary>
+      <div class="body">
+        <label for="allowlist">Allow domains — one per line, subdomains included</label>
+        <textarea id="allowlist" class="mono"></textarea>
+
+        <label for="allowUrls">Allow specific URLs — one per line</label>
+        <textarea id="allowUrls" class="mono"></textarea>
+
+        <label for="blockUrls">Strictly block URLs — one per line</label>
+        <textarea id="blockUrls" class="mono"></textarea>
+
+        <label for="targets">Focus targets — "match | minutes" per line</label>
+        <textarea id="targets" class="mono"></textarea>
+        <div class="hint">Blocked URLs are matched before anything else — no pass, no override. Focus targets go silent and count your daily minutes.</div>
+        <div class="progress" id="targetProgress"></div>
       </div>
-      <div class="row">
-        <div>
-          <label>No passes after (hour)</label>
-          <input id="passCutoffHour" type="number" min="0" max="23" />
+    </details>
+
+    <details class="card">
+      <summary><span class="dot"></span>YouTube video guard</summary>
+      <div class="body">
+        <label class="toggle"><input type="checkbox" id="hideYouTubeSidebar" /> Hide the recommendations sidebar</label>
+        <div class="grid two">
+          <div class="field">
+            <label for="funMinutes">Entertainment limit (min)</label>
+            <input id="funMinutes" type="number" min="1" />
+          </div>
+          <div class="field">
+            <label for="moderateMinutes">Learning pass (min)</label>
+            <input id="moderateMinutes" type="number" min="1" />
+          </div>
         </div>
-        <div>
-          <label>Passes resume (hour)</label>
-          <input id="passResumeHour" type="number" min="0" max="23" />
-        </div>
+        <label for="moderateDailyMinutes">Daily learning limit (min)</label>
+        <input id="moderateDailyMinutes" type="number" min="1" />
+
+        <label for="eduChannels">Never-block channels — one per line</label>
+        <textarea id="eduChannels" class="mono"></textarea>
+
+        <label for="moderateChannels">Learning channels — one per line</label>
+        <textarea id="moderateChannels" class="mono"></textarea>
+
+        <label for="eduKeywords">Educational keywords — comma or newline</label>
+        <textarea id="eduKeywords" class="mono"></textarea>
+
+        <label for="funKeywords">Entertainment keywords — comma or newline</label>
+        <textarea id="funKeywords" class="mono"></textarea>
+        <div class="hint">Channel match wins first, then keywords in the title and description. Heuristic by design — it cannot actually understand the video.</div>
       </div>
-      <label>Forced pause before Traction (seconds)</label>
-      <input id="pauseSeconds" type="number" min="0" />
-      <div class="hint">Distraction is never paused — it opens the note form immediately.</div>
-    </div>
+    </details>
 
-    <div class="section">
-      <div class="section-title">Triggers</div>
-      <div class="row">
-        <div>
-          <label>First alert after (min)</label>
-          <input id="dwellMinutes" type="number" min="1" />
+    <details class="card">
+      <summary><span class="dot warm"></span>Pomodoro</summary>
+      <div class="body">
+        <label class="toggle"><input type="checkbox" id="pomodoroEnabled" /> Run focus blocks and breaks</label>
+        <div class="grid two">
+          <div class="field">
+            <label for="pomodoroMinutes">Focus block (min)</label>
+            <input id="pomodoroMinutes" type="number" min="1" />
+          </div>
+          <div class="field">
+            <label for="breakMinutes">Break (min)</label>
+            <input id="breakMinutes" type="number" min="1" />
+          </div>
         </div>
-        <div>
-          <label>Re-alert every (min)</label>
-          <input id="alertMinutes" type="number" min="1" />
+        <div class="grid two">
+          <div class="field">
+            <label for="reminderSeconds">Stay on screen (sec)</label>
+            <input id="reminderSeconds" type="number" min="1" />
+          </div>
+          <div class="field">
+            <label for="reminderSize">Size (% of screen)</label>
+            <input id="reminderSize" type="number" min="10" max="80" />
+          </div>
         </div>
+        <label for="reminderText">When a focus block ends — take a break</label>
+        <textarea id="reminderText"></textarea>
+        <label for="breakText">When a break ends — back to work</label>
+        <textarea id="breakText"></textarea>
+        <div class="hint">The card covers that same percentage both ways. On an exempt or target page it takes 75% of the screen for at most 5 seconds.</div>
       </div>
-      <div class="row">
-        <div>
-          <label>Shorts before first alert</label>
-          <input id="limit" type="number" min="1" />
+    </details>
+
+    <details class="card">
+      <summary><span class="dot"></span>Weekly sheet sync</summary>
+      <div class="body">
+        <label for="syncUrl">Webhook URL — Apps Script, ends in /exec</label>
+        <input id="syncUrl" type="url" placeholder="https://script.google.com/…/exec" />
+        <div class="btn-row">
+          <button id="testSync">Send test row</button>
+          <button id="backfill">Upload journal</button>
         </div>
-        <div>
-          <label>Re-alert every N Shorts</label>
-          <input id="alertEvery" type="number" min="1" />
-        </div>
+        <div class="status" id="syncStatus"></div>
       </div>
-    </div>
+    </details>
 
-    <div class="section">
-      <div class="section-title">Exemptions &amp; blocks</div>
-      <label>Allow domains (one per line, subdomains included)</label>
-      <textarea id="allowlist" class="mono"></textarea>
-
-      <label>Allow specific URLs (one per line, full or partial)</label>
-      <textarea id="allowUrls" class="mono"></textarea>
-      <div class="hint">e.g. https://www.youtube.com/watch?v=ABC123 — exempts that exact video.</div>
-
-      <label>Strictly block URLs (one per line, full or partial)</label>
-      <textarea id="blockUrls" class="mono"></textarea>
-      <div class="hint">Matched before anything else. No pass, no override.</div>
-
-      <label>Focus targets — "match | minutes" per line</label>
-      <textarea id="targets" class="mono"></textarea>
-      <div class="hint">e.g. vibrantacademy.com | 60 — silent there, and tracks your daily minutes.</div>
-      <div class="progress" id="targetProgress"></div>
-    </div>
-
-    <div class="section">
-      <div class="section-title">Smart video guard (YouTube)</div>
-      <label class="check"><input type="checkbox" id="hideYouTubeSidebar" /> Hide the recommendations sidebar</label>
-      <div class="row">
-        <div>
-          <label>Fun video limit (min)</label>
-          <input id="funMinutes" type="number" min="1" />
-        </div>
-        <div>
-          <label>Learning video pass (min)</label>
-          <input id="moderateMinutes" type="number" min="1" />
-        </div>
+    <details class="card">
+      <summary><span class="dot"></span>Where it sends you</summary>
+      <div class="body">
+        <label for="studyUrl">"Back to study" goes to</label>
+        <input id="studyUrl" type="url" />
       </div>
-      <label>Daily learning limit (min)</label>
-      <input id="moderateDailyMinutes" type="number" min="1" />
+    </details>
 
-      <label>Never-block channels (one per line)</label>
-      <textarea id="eduChannels" class="mono"></textarea>
-
-      <label>Learning channels (one per line)</label>
-      <textarea id="moderateChannels" class="mono"></textarea>
-
-      <label>Educational keywords (comma or newline)</label>
-      <textarea id="eduKeywords" class="mono"></textarea>
-
-      <label>Entertainment keywords (comma or newline)</label>
-      <textarea id="funKeywords" class="mono"></textarea>
-      <div class="hint">Channel match wins first, then keywords in the title/description. This is heuristic — it cannot actually understand the video.</div>
-    </div>
-
-    <div class="section">
-      <div class="section-title">Pomodoro reminder</div>
-      <label class="check"><input type="checkbox" id="pomodoroEnabled" /> Enabled</label>
-      <div class="row">
-        <div>
-          <label>Every N minutes</label>
-          <input id="pomodoroMinutes" type="number" min="1" />
+    <details class="card">
+      <summary><span class="dot"></span>More</summary>
+      <div class="body">
+        <button id="journal" class="warm" style="width: 100%">Open my journal</button>
+        <div class="btn-row">
+          <button id="reset">Reset today</button>
+          <button id="report">Report a problem</button>
         </div>
-        <div>
-          <label>Show for (seconds)</label>
-          <input id="reminderSeconds" type="number" min="1" />
-        </div>
+        <button id="removeExt" class="quiet" style="width: 100%; margin-top: 8px">Remove extension</button>
       </div>
-      <label>Size (% of screen width)</label>
-      <input id="reminderSize" type="number" min="10" max="80" />
-      <label>Reminder text</label>
-      <input id="reminderText" type="text" />
-      <div class="hint">Allowed/target pages: covers 75% of the page, max 5 s. Other pages: at least 5 s.</div>
-    </div>
+    </details>
 
-    <div class="section">
-      <div class="section-title">Weekly analysis sync</div>
-      <label>Sync webhook URL (Google Apps Script, ends in /exec)</label>
-      <input id="syncUrl" type="url" placeholder="https://script.google.com/.../exec" />
-      <button id="testSync" class="ghost">Send test row</button>
-      <button id="backfill" class="ghost">Upload existing entries</button>
-      <div class="status" id="syncStatus"></div>
-    </div>
+    <div class="tail"></div>
 
-    <label>"Back to study" goes to</label>
-    <input id="studyUrl" type="url" />
-
-    <button id="save">Save</button>
-    <button id="reset" class="ghost">Reset today's passes</button>
-    <button id="journal" class="warm">Open my journal</button>
-    <button id="report" class="ghost">Report a problem</button>
-    <button id="removeExt" class="ghost" style="opacity: 0.5; font-weight: 400">Remove extension</button>
-    <div class="status" id="status"></div>
+    <footer class="bar">
+      <button id="save" class="primary">Save changes</button>
+      <div class="status" id="status"></div>
+    </footer>
 
     <script src="defaults.js"></script>
     <script src="popup.js"></script>

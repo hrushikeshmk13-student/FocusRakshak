@@ -917,35 +917,81 @@ function hideBlock() {
 let pomodoroEl = null;
 let pomodoroTimer = null;
 
-function showPomodoro(text, seconds, size, big) {
-  if (pomodoroEl) pomodoroEl.remove();
-  if (pomodoroTimer) clearTimeout(pomodoroTimer);
+const POMO_LABEL = { focus: "Focus block done", break: "Break done" };
+
+function showPomodoro(o) {
+  dismissPomodoro();
+
+  const pct = Math.max(10, Math.min(80, Number(o.size) || DEFAULTS.reminderSize));
 
   const el = document.createElement("div");
   el.id = "sg-pomodoro";
-  if (big) {
-    el.classList.add("sg-pomo-big");
-    el.style.width = "75vw";
-    el.style.height = "75vh";
-  } else {
-    const pct = Math.max(10, Math.min(80, Number(size) || 20));
-    el.style.width = "max(240px, " + pct + "vw)";
-  }
+  if (o.big) el.classList.add("sg-pomo-big");
+  el.style.setProperty("--sg-pomo-pct", String(pct));
+
+  // Size drives BOTH axes. Before 1.8.2 it set width only, so a large value
+  // gave a wide, thin strip — 75% across and nothing like 75% down. min-height
+  // rather than height, so long reminder text grows the card instead of being
+  // clipped by it. The 75vw/75vh variant is used on exempt and target pages.
+  el.style.width = o.big ? "75vw" : "max(240px, " + pct + "vw)";
+  el.style.minHeight = o.big ? "75vh" : "max(96px, " + pct + "vh)";
 
   const label = document.createElement("div");
   label.className = "sg-pomo-label";
-  label.textContent = "Pomodoro";
+  label.textContent =
+    (POMO_LABEL[o.phase] || "Pomodoro") + " \u00b7 " + (Number(o.minutes) || 0) + " min";
 
   const body = document.createElement("div");
   body.className = "sg-pomo-text";
-  body.textContent = text || DEFAULTS.reminderText;
+  body.textContent = o.text || DEFAULTS.reminderText;
 
-  el.append(label, body);
+  const sub = document.createElement("div");
+  sub.className = "sg-pomo-sub";
+  const n = Number(o.focusCount) || 0;
+  sub.textContent =
+    (n ? "Focus block " + n + " today" : "Pomodoro") +
+    " \u00b7 next: " + (Number(o.nextMinutes) || DEFAULTS.breakMinutes) + "-min " +
+    (o.nextPhase === "break" ? "break" : "focus") +
+    " \u00b7 click to dismiss";
+
+  const bar = document.createElement("div");
+  bar.className = "sg-pomo-bar";
+  const fill = document.createElement("i");
+  bar.append(fill);
+
+  el.append(label, body, sub, bar);
   el.addEventListener("click", dismissPomodoro);
   (document.body || document.documentElement).appendChild(el);
   pomodoroEl = el;
 
-  pomodoroTimer = setTimeout(dismissPomodoro, Math.max(1, Number(seconds) || 3) * 1000);
+  // The bar drains over exactly the time the card stays up, so the auto-dismiss
+  // is visible instead of surprising.
+  const ms = Math.max(1, Number(o.seconds) || DEFAULTS.reminderSeconds) * 1000;
+  fill.style.transition = "width " + ms + "ms linear";
+  setTimeout(() => {
+    fill.style.width = "0%";
+  }, 20);
+  pomodoroTimer = setTimeout(dismissPomodoro, ms);
+
+  syncPost({
+    type: "pomodoro",
+    date: todayKey(),
+    ts: now(),
+    kind: o.phase === "break" ? "break" : "focus",
+    what: "pomodoro",
+    why: o.big ? "exempt page \u2014 large card" : "normal page",
+    from: location.hostname,
+    meta: pageMeta({
+      phase: o.phase,
+      minutes: o.minutes,
+      focusCount: n,
+      nextPhase: o.nextPhase,
+      nextMinutes: o.nextMinutes,
+      seconds: ms / 1000,
+      sizePct: pct,
+      big: !!o.big
+    })
+  });
 }
 
 function dismissPomodoro() {
@@ -964,11 +1010,11 @@ chrome.runtime.onMessage.addListener((msg) => {
   if (isBlocked()) return; // the block card already owns the screen
 
   const allowed = isUrlAllowed() || isAllowlisted(location.hostname) || !!activeTarget();
-  const base = Math.max(1, Number(msg.seconds) || 3);
-  // Allowed surfaces: big (75% of the page) and capped at 5 s.
+  const base = Math.max(1, Number(msg.seconds) || DEFAULTS.reminderSeconds);
+  // Exempt surfaces: big (75% both ways) and capped at 5 s.
   // Everywhere else: at least 5 s.
   const secs = allowed ? Math.min(base, 5) : Math.max(base, 5);
-  showPomodoro(msg.text, secs, msg.size, allowed);
+  showPomodoro(Object.assign({}, msg, { seconds: secs, big: allowed }));
 });
 
 // Flush state on unload so a refresh cannot wipe the session.

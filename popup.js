@@ -36,6 +36,8 @@ chrome.storage.sync.get(DEFAULTS, (s) => {
   $("reminderSeconds").value = s.reminderSeconds;
   $("reminderSize").value = s.reminderSize;
   $("reminderText").value = s.reminderText;
+  $("breakText").value = s.breakText || "";
+  $("breakMinutes").value = s.breakMinutes;
   $("hideYouTubeSidebar").checked = !!s.hideYouTubeSidebar;
   $("funMinutes").value = s.funMinutes;
   $("moderateMinutes").value = s.moderateMinutes;
@@ -48,6 +50,15 @@ chrome.storage.sync.get(DEFAULTS, (s) => {
 });
 
 $("title").textContent = "FocusRakshak v" + chrome.runtime.getManifest().version;
+
+// The quote is the one setting you only see when it is too late to change it, so
+// show it here in the shape it will actually appear.
+function renderQuotePreview() {
+  const v = $("quote").value.trim();
+  $("quotePreview").textContent = v || DEFAULTS.quote;
+}
+$("quote").addEventListener("input", renderQuotePreview);
+renderQuotePreview();
 
 function parseTargets(text) {
   return lines(text)
@@ -119,6 +130,8 @@ $("save").addEventListener("click", () => {
       reminderSeconds: Math.max(1, Number($("reminderSeconds").value) || DEFAULTS.reminderSeconds),
       reminderSize: Math.max(10, Math.min(80, Number($("reminderSize").value) || DEFAULTS.reminderSize)),
       reminderText: $("reminderText").value.trim() || DEFAULTS.reminderText,
+      breakText: $("breakText").value.trim() || DEFAULTS.breakText,
+      breakMinutes: Math.max(1, Number($("breakMinutes").value) || DEFAULTS.breakMinutes),
       hideYouTubeSidebar: $("hideYouTubeSidebar").checked,
       funMinutes: Math.max(1, Number($("funMinutes").value) || DEFAULTS.funMinutes),
       moderateMinutes: Math.max(1, Number($("moderateMinutes").value) || DEFAULTS.moderateMinutes),
@@ -130,6 +143,7 @@ $("save").addEventListener("click", () => {
       syncUrl: $("syncUrl").value.trim()
     },
     () => {
+      renderQuotePreview();
       $("status").textContent = "Saved";
       renderProgress();
       setTimeout(() => ($("status").textContent = ""), 1500);

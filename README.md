@@ -143,11 +143,13 @@ forced pause (`pauseSeconds`) and is then subject to pass availability.
 | **Educational keywords** | lecture, derivation, JEE, … | Title/description scoring |
 | **Entertainment keywords** | prank, vlog, reaction, … | Title/description scoring |
 | **Hide recommendations sidebar** | on | Hides YouTube's right-hand related-videos rail on watch pages |
-| **Pomodoro enabled** | on | Periodic nudge on/off |
-| **Every N minutes** | 20 | Pomodoro interval |
-| **Show for (seconds)** | 3 | How long the nudge stays |
-| **Size (% of screen width)** | 20 | Nudge width (min 240 px) |
-| **Reminder text** | "Quick reset — breathe…" | Nudge text |
+| **Pomodoro enabled** | on | Focus/break cycle on/off |
+| **Focus block (min)** | 20 | Length of a focus block |
+| **Break (min)** | 5 | Length of the break that follows it |
+| **Stay on screen (sec)** | 6 | How long the card stays |
+| **Size (% of screen)** | 20 | Width **and** height of the card (min 240 px wide) |
+| **Focus text** | "Block done. Stand up, …" | Shown when a focus block ends |
+| **Break text** | "Break's over. Water, …" | Shown when a break ends |
 | **Sync webhook URL** | empty | Google Apps Script `/exec` URL (§10) |
 | **"Back to study" goes to** | https://www.google.com/ | Where the stop button sends you |
 
@@ -249,14 +251,28 @@ Driven by the service worker (`chrome.alarms`, `periodInMinutes`), not a content
 timer — MV3 service workers are killed aggressively, so `setInterval` is not
 usable there.
 
+**Focus and break alternate.** The service worker keeps `{ phase, focusCount }`
+in `chrome.storage.local`, keyed by date. A `focus` phase runs for your focus
+block length, then hands over to a `break` phase for the break length; the alarm
+is re-created at each handover, so the two lengths can differ. The cycle advances
+**before** the card is shown, so a dropped message can delay a reminder but can
+never stall the cycle. A browser restart mid-block resumes the correct half.
+
 On each alarm:
 
 - If Chrome is **focused** and the active tab has a content script → the content
-  script draws a small centred card inside the page (width = your %, min 240 px),
-  auto-dismissing after the set seconds or on click.
+  script draws a centred glass card inside the page, auto-dismissing after the
+  set seconds or on click. It shows which block just ended, how many focus blocks
+  you have done today, what comes next, and a thin bar that drains over the
+  remaining time.
 - Otherwise (Chrome in the background, or a `chrome://` / Web Store tab) → a
   **system notification** via `chrome.notifications`, which the OS draws above
   other windows.
+
+**Size applies to both axes.** `reminderSize` is a percentage of the screen in
+width *and* height, and the card uses `min-height`, so a long reminder grows the
+card instead of being clipped. (Before 1.8.2 the size set width only — a large
+value produced a wide, thin strip: 75% across and nothing like 75% down.)
 
 The nudge adapts to the surface. On **exempt** pages (allow-URL, allow-domain,
 active target) it covers **75% of the page** (75vw x 75vh) and is **capped at 5

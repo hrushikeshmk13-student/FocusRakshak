@@ -140,51 +140,95 @@
   text-decoration: underline;
 }
 
-/* Pomodoro nudge — small centred card that auto-dismisses. */
+/* Pomodoro nudge — glass card that auto-dismisses.
+   Width AND height follow --sg-pomo-pct, so the card keeps its shape at every
+   size. box-sizing: border-box keeps the padding inside the percentage instead
+   of pushing the card past it. */
 #sg-pomodoro {
   position: fixed;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
   z-index: 2147483646;
-  background: rgba(20, 20, 24, 0.95);
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 16px;
-  padding: 22px 24px;
-  text-align: center;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
-  animation: sg-pomo-in 0.25s ease;
-  cursor: pointer;
-}
-#sg-pomodoro .sg-pomo-label {
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  opacity: 0.55;
-  margin-bottom: 6px;
-}
-#sg-pomodoro .sg-pomo-text {
-  font-size: clamp(15px, 1.4vw, 22px);
-  font-weight: 600;
-}
-@keyframes sg-pomo-in {
-  from { opacity: 0; transform: translate(-50%, -48%); }
-  to { opacity: 1; transform: translate(-50%, -50%); }
-}
-
-/* Big variant: used on allowed surfaces — 75% of the page, capped at 5s. */
-#sg-pomodoro.sg-pomo-big {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  border-radius: 22px;
+  gap: 9px;
+  overflow: hidden;
+  /* min-height, not height: the card fills its share of the screen but is
+     allowed to grow when the text needs the room, so nothing is ever clipped. */
+  max-height: 92vh;
+  padding: 22px 24px;
+  text-align: center;
+  color: #fff;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 26px;
+  background:
+    radial-gradient(120% 140% at 12% 0%, rgba(139, 92, 246, 0.32), transparent 60%),
+    radial-gradient(120% 140% at 92% 100%, rgba(34, 211, 238, 0.22), transparent 58%),
+    rgba(16, 16, 22, 0.82);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  box-shadow: 0 26px 70px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  animation: sg-pomo-in 0.26s ease;
+  cursor: pointer;
 }
-#sg-pomodoro.sg-pomo-big .sg-pomo-text {
-  font-size: clamp(20px, 3vw, 44px);
+#sg-pomodoro * { box-sizing: border-box; }
+
+#sg-pomodoro .sg-pomo-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
 }
+
+#sg-pomodoro .sg-pomo-text {
+  margin: 0;
+  max-width: 62ch;
+  font-weight: 600;
+  line-height: 1.35;
+  /* Grows with the card, so the text never looks lost in a big box. */
+  font-size: clamp(14px, calc(var(--sg-pomo-pct, 20) * 0.052vw), 27px);
+}
+
+#sg-pomodoro .sg-pomo-sub {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.5);
+  max-width: 56ch;
+}
+
+#sg-pomodoro .sg-pomo-bar {
+  width: min(100%, 420px);
+  height: 3px;
+  margin-top: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+#sg-pomodoro .sg-pomo-bar > i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #8b5cf6, #22d3ee);
+}
+
+@keyframes sg-pomo-in {
+  from { opacity: 0; transform: translate(-50%, -48%) scale(0.985); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+
+/* Big variant: exempt and target pages — exactly 75% of the page both ways. */
+#sg-pomodoro.sg-pomo-big { border-radius: 30px; }
+#sg-pomodoro.sg-pomo-big .sg-pomo-text { font-size: clamp(20px, 2.8vw, 42px); }
+#sg-pomodoro.sg-pomo-big .sg-pomo-sub { font-size: clamp(12px, 1.1vw, 17px); }
+#sg-pomodoro.sg-pomo-big .sg-pomo-label { font-size: 13px; }
+#sg-pomodoro.sg-pomo-big .sg-pomo-bar { width: min(70%, 620px); height: 4px; }
 
 /* Hide the YouTube watch-page recommendations rail (opt-in). */
 html.sg-hide-yt-sidebar ytd-watch-flexy #secondary,
