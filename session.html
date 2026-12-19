@@ -4,18 +4,19 @@
     <meta charset="utf-8" />
     <title>FocusRakshak — set the session</title>
     <style>
+      /* Signature palette: cream page, black surfaces (most), orange (little). */
       :root {
-        --glass: rgba(255, 255, 255, 0.055);
-        --line: rgba(255, 255, 255, 0.11);
-        --line-2: rgba(255, 255, 255, 0.2);
-        --ink: #f3f4f8;
-        --ink-dim: rgba(243, 244, 248, 0.66);
-        --ink-faint: rgba(243, 244, 248, 0.44);
-        --accent: #8b5cf6;
-        --accent-2: #22d3ee;
-        --warm: #e2a35c;
+        --cream: #f6f1e6;
+        --ink: #17161a;
+        --on-ink: #f5f1e8;
+        --on-ink-dim: rgba(245, 241, 232, 0.64);
+        --on-ink-faint: rgba(245, 241, 232, 0.42);
+        --ink-line: rgba(255, 255, 255, 0.10);
+        --ink-line-2: rgba(255, 255, 255, 0.2);
+        --orange: #c4762f;
+        --orange-soft: #e0a366;
+        --paper-line: rgba(23, 22, 26, 0.13);
         --r-xl: 26px;
-        --r-lg: 19px;
         --r-md: 14px;
         --r-sm: 11px;
       }
@@ -25,125 +26,112 @@
         min-height: 100vh;
         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
         color: var(--ink);
-        background: #0a0a0f;
-      }
-      body::before {
-        content: "";
-        position: fixed;
-        inset: 0;
-        z-index: -1;
-        pointer-events: none;
-        background:
-          radial-gradient(700px 420px at 8% -8%, rgba(139, 92, 246, 0.34), transparent 62%),
-          radial-gradient(620px 400px at 104% 4%, rgba(34, 211, 238, 0.22), transparent 60%),
-          radial-gradient(620px 460px at 50% 116%, rgba(226, 163, 92, 0.14), transparent 62%),
-          #0a0a0f;
+        background: var(--cream);
       }
       .wrap { max-width: 620px; margin: 0 auto; padding: 46px 22px 120px; }
       .brand { display: flex; align-items: center; gap: 13px; margin-bottom: 6px; }
       .mark {
         width: 42px; height: 42px; border-radius: 14px; flex: none;
-        background: linear-gradient(145deg, var(--accent), var(--accent-2));
-        box-shadow: 0 10px 26px rgba(139, 92, 246, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+        background: linear-gradient(145deg, var(--orange), var(--orange-soft));
+        box-shadow: 0 10px 22px rgba(196, 118, 47, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.4);
       }
-      h1 { font-size: 21px; margin: 0; letter-spacing: -0.02em; }
-      .lede { color: var(--ink-faint); font-size: 13.5px; margin: 0 0 26px 55px; }
+      h1 { font-size: 21px; margin: 0; letter-spacing: -0.02em; color: var(--ink); }
+      .lede { color: rgba(23, 22, 26, 0.55); font-size: 13.5px; margin: 0 0 26px 55px; }
 
       .card {
         border-radius: var(--r-xl);
-        border: 1px solid var(--line);
-        background: var(--glass);
-        backdrop-filter: blur(20px) saturate(150%);
-        -webkit-backdrop-filter: blur(20px) saturate(150%);
-        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(23, 22, 26, 0.06);
+        background: var(--ink);
+        color: var(--on-ink);
+        box-shadow: 0 14px 34px rgba(23, 22, 26, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.05);
         padding: 18px 20px 20px;
         margin-bottom: 14px;
       }
       .card h2 {
         font-size: 11.5px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase;
-        color: var(--ink-dim); margin: 0 0 12px; display: flex; align-items: center; gap: 8px;
+        color: var(--on-ink-dim); margin: 0 0 12px; display: flex; align-items: center; gap: 8px;
       }
       .card h2::before {
         content: ""; width: 7px; height: 7px; border-radius: 50%;
-        background: linear-gradient(145deg, var(--accent), var(--accent-2));
+        background: var(--orange);
       }
 
       .chips { display: flex; flex-wrap: wrap; gap: 8px; }
       .chip {
         display: inline-flex; align-items: center; gap: 7px;
         padding: 9px 15px; border-radius: 999px;
-        border: 1px solid var(--line); background: rgba(255, 255, 255, 0.04);
-        color: var(--ink-dim); font-size: 13.5px; cursor: pointer;
+        border: 1px solid var(--ink-line); background: rgba(255, 255, 255, 0.04);
+        color: var(--on-ink-dim); font-size: 13.5px; cursor: pointer;
         transition: all 0.15s ease; user-select: none;
       }
-      .chip:hover { border-color: var(--line-2); color: var(--ink); }
+      .chip:hover { border-color: var(--ink-line-2); color: var(--on-ink); }
       .chip input { display: none; }
       .chip.on {
-        background: linear-gradient(145deg, rgba(139, 92, 246, 0.9), rgba(109, 63, 240, 0.9));
-        border-color: transparent; color: #fff; font-weight: 600;
-        box-shadow: 0 8px 20px rgba(109, 63, 240, 0.3);
+        background: var(--orange);
+        border-color: transparent; color: #fffaf3; font-weight: 600;
+        box-shadow: 0 8px 18px rgba(196, 118, 47, 0.28);
       }
       .chip.wide { width: 100%; border-radius: var(--r-md); justify-content: flex-start; padding: 12px 15px; }
 
       input[type="text"], input[type="number"], textarea {
         width: 100%; margin-top: 10px;
-        background: rgba(255, 255, 255, 0.05); color: var(--ink);
-        border: 1px solid var(--line); border-radius: var(--r-sm);
+        background: rgba(255, 255, 255, 0.055); color: var(--on-ink);
+        border: 1px solid var(--ink-line); border-radius: var(--r-sm);
         padding: 11px 13px; font: inherit;
         transition: border-color 0.15s ease, box-shadow 0.15s ease;
       }
       input:focus, textarea:focus {
-        outline: none; border-color: rgba(139, 92, 246, 0.75);
-        box-shadow: 0 0 0 3.5px rgba(139, 92, 246, 0.17);
+        outline: none; border-color: rgba(196, 118, 47, 0.85);
+        box-shadow: 0 0 0 3px rgba(196, 118, 47, 0.22);
       }
       textarea { min-height: 74px; resize: vertical; }
 
       .quotes { display: grid; gap: 8px; }
       .quote {
         text-align: left; padding: 12px 15px; border-radius: var(--r-md);
-        border: 1px solid var(--line); background: rgba(255, 255, 255, 0.035);
-        color: var(--ink-dim); font: inherit; font-size: 13.5px; cursor: pointer;
+        border: 1px solid var(--ink-line); background: rgba(255, 255, 255, 0.035);
+        color: var(--on-ink-dim); font: inherit; font-size: 13.5px; cursor: pointer;
         transition: all 0.15s ease;
       }
-      .quote:hover { border-color: var(--line-2); color: var(--ink); }
+      .quote:hover { border-color: var(--ink-line-2); color: var(--on-ink); }
       .quote.on {
-        border-color: rgba(139, 92, 246, 0.6);
-        background: linear-gradient(145deg, rgba(139, 92, 246, 0.2), rgba(34, 211, 238, 0.09));
-        color: #fff;
+        border-color: rgba(196, 118, 47, 0.6);
+        background: rgba(196, 118, 47, 0.16);
+        color: var(--on-ink);
       }
 
       .toggle {
         display: flex; align-items: flex-start; gap: 11px; cursor: pointer;
         padding: 12px 14px; border-radius: var(--r-md);
-        border: 1px solid var(--line); background: rgba(255, 255, 255, 0.04);
-        font-size: 13.5px; color: var(--ink-dim);
+        border: 1px solid var(--ink-line); background: rgba(255, 255, 255, 0.04);
+        font-size: 13.5px; color: var(--on-ink-dim);
       }
-      .toggle:hover { border-color: var(--line-2); }
-      .toggle input { accent-color: var(--accent); margin: 2px 0 0; flex: none; }
-      .hint { font-size: 12px; color: var(--ink-faint); margin-top: 9px; line-height: 1.45; }
+      .toggle:hover { border-color: var(--ink-line-2); }
+      .toggle input { accent-color: var(--orange); margin: 2px 0 0; flex: none; }
+      .hint { font-size: 12px; color: var(--on-ink-faint); margin-top: 9px; line-height: 1.45; }
 
       .start {
         position: fixed; left: 0; right: 0; bottom: 0;
         padding: 14px 22px 18px;
-        background: linear-gradient(0deg, rgba(10, 10, 15, 0.98), rgba(10, 10, 15, 0.55));
-        backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
-        border-top: 1px solid var(--line);
+        background: linear-gradient(0deg, rgba(246, 241, 230, 0.99), rgba(246, 241, 230, 0.7));
+        backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+        border-top: 1px solid var(--paper-line);
       }
       .start .inner { max-width: 620px; margin: 0 auto; display: flex; gap: 10px; align-items: center; }
       button.primary {
         flex: 1; padding: 14px 22px; border-radius: var(--r-md); border: 0;
-        background: linear-gradient(145deg, var(--accent), #6d3ff0); color: #fff;
+        background: var(--orange); color: #fffaf3;
         font: inherit; font-weight: 650; cursor: pointer;
-        box-shadow: 0 12px 28px rgba(109, 63, 240, 0.38);
+        box-shadow: 0 10px 22px rgba(196, 118, 47, 0.3);
       }
-      button.primary:hover { background: linear-gradient(145deg, #9a6cff, #7a4bff); }
+      button.primary:hover { background: #d3863c; }
       button.ghost {
         padding: 14px 18px; border-radius: var(--r-md); cursor: pointer;
-        border: 1px solid var(--line); background: rgba(255, 255, 255, 0.05);
-        color: var(--ink-dim); font: inherit;
+        border: 1px solid var(--paper-line); background: transparent;
+        color: rgba(23, 22, 26, 0.7); font: inherit;
       }
-      button.ghost:hover { color: var(--ink); border-color: var(--line-2); }
-      .err { color: #ff9c9c; font-size: 12.5px; margin-top: 10px; min-height: 16px; }
+      button.ghost:hover { color: var(--ink); border-color: rgba(23, 22, 26, 0.3); }
+      .err { color: #a8431f; font-size: 12.5px; margin-top: 10px; min-height: 16px; }
     </style>
   </head>
   <body>

@@ -3,18 +3,20 @@
   <head>
     <meta charset="utf-8" />
     <style>
-      /* ---- tokens ------------------------------------------------------- */
+      /* Signature palette: cream page, black surfaces (most), orange (little). */
       :root {
-        --glass: rgba(255, 255, 255, 0.055);
-        --glass-2: rgba(255, 255, 255, 0.085);
-        --line: rgba(255, 255, 255, 0.10);
-        --line-2: rgba(255, 255, 255, 0.17);
-        --ink: #f3f4f8;
-        --ink-dim: rgba(243, 244, 248, 0.64);
-        --ink-faint: rgba(243, 244, 248, 0.42);
-        --accent: #8b5cf6;
-        --accent-2: #22d3ee;
-        --warm: #e2a35c;
+        --cream: #f6f1e6;
+        --cream-2: #fbf7ef;
+        --ink: #17161a;
+        --ink-soft: #201f25;
+        --on-ink: #f5f1e8;
+        --on-ink-dim: rgba(245, 241, 232, 0.64);
+        --on-ink-faint: rgba(245, 241, 232, 0.42);
+        --ink-line: rgba(255, 255, 255, 0.10);
+        --ink-line-2: rgba(255, 255, 255, 0.18);
+        --orange: #c4762f;
+        --orange-soft: #e0a366;
+        --paper-line: rgba(23, 22, 26, 0.13);
         --r-xl: 24px;
         --r-lg: 19px;
         --r-md: 14px;
@@ -30,21 +32,7 @@
         padding: 0;
         font: 13.5px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
         color: var(--ink);
-        background: #0a0a0f;
-      }
-      /* A fixed layer, so the colour survives scrolling — the popup scrolls, and
-         a background on <body> would scroll its blobs out of view. */
-      body::before {
-        content: "";
-        position: fixed;
-        inset: 0;
-        z-index: -1;
-        pointer-events: none;
-        background:
-          radial-gradient(520px 340px at 4% -6%, rgba(139, 92, 246, 0.42), transparent 62%),
-          radial-gradient(460px 320px at 108% 6%, rgba(34, 211, 238, 0.26), transparent 60%),
-          radial-gradient(520px 380px at 50% 108%, rgba(226, 163, 92, 0.16), transparent 62%),
-          #0a0a0f;
+        background: var(--cream);
       }
 
       /* ---- header ------------------------------------------------------- */
@@ -56,31 +44,30 @@
         align-items: center;
         gap: 11px;
         padding: 15px var(--pad) 13px;
-        background: linear-gradient(180deg, rgba(10, 10, 15, 0.92), rgba(10, 10, 15, 0.55));
-        backdrop-filter: blur(16px) saturate(140%);
-        -webkit-backdrop-filter: blur(16px) saturate(140%);
-        border-bottom: 1px solid var(--line);
+        background: linear-gradient(180deg, rgba(246, 241, 230, 0.97), rgba(246, 241, 230, 0.72));
+        backdrop-filter: blur(14px) saturate(130%);
+        -webkit-backdrop-filter: blur(14px) saturate(130%);
+        border-bottom: 1px solid var(--paper-line);
       }
       .mark {
         width: 34px;
         height: 34px;
         border-radius: 12px;
-        background: linear-gradient(145deg, var(--accent), var(--accent-2));
-        box-shadow: 0 8px 22px rgba(139, 92, 246, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+        background: linear-gradient(145deg, var(--orange), var(--orange-soft));
+        box-shadow: 0 8px 18px rgba(196, 118, 47, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.4);
         flex: none;
       }
-      h1 { font-size: 15px; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
-      .sub { margin: 1px 0 0; font-size: 11.5px; color: var(--ink-faint); }
+      h1 { font-size: 15px; font-weight: 700; margin: 0; letter-spacing: -0.01em; color: var(--ink); }
+      .sub { margin: 1px 0 0; font-size: 11.5px; color: rgba(23, 22, 26, 0.55); }
 
-      /* ---- glass cards -------------------------------------------------- */
+      /* ---- black panels ------------------------------------------------- */
       .card {
         margin: 12px var(--pad) 0;
         border-radius: var(--r-lg);
-        border: 1px solid var(--line);
-        background: var(--glass);
-        backdrop-filter: blur(18px) saturate(150%);
-        -webkit-backdrop-filter: blur(18px) saturate(150%);
-        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(23, 22, 26, 0.06);
+        background: var(--ink);
+        color: var(--on-ink);
+        box-shadow: 0 10px 24px rgba(23, 22, 26, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.05);
         overflow: hidden;
       }
       .card > summary {
@@ -94,7 +81,7 @@
         font-weight: 700;
         letter-spacing: 0.07em;
         text-transform: uppercase;
-        color: var(--ink-dim);
+        color: var(--on-ink-dim);
       }
       .card > summary::-webkit-details-marker { display: none; }
       .card > summary::after {
@@ -102,21 +89,21 @@
         margin-left: auto;
         width: 7px;
         height: 7px;
-        border-right: 1.6px solid var(--ink-faint);
-        border-bottom: 1.6px solid var(--ink-faint);
+        border-right: 1.6px solid var(--on-ink-faint);
+        border-bottom: 1.6px solid var(--on-ink-faint);
         transform: rotate(45deg) translateY(-2px);
         transition: transform 0.18s ease;
       }
       .card[open] > summary::after { transform: rotate(225deg) translateY(-2px); }
-      .card > summary:hover { color: var(--ink); }
+      .card > summary:hover { color: var(--on-ink); }
       .dot {
         width: 7px;
         height: 7px;
         border-radius: 50%;
         flex: none;
-        background: linear-gradient(145deg, var(--accent), var(--accent-2));
+        background: var(--orange);
       }
-      .dot.warm { background: linear-gradient(145deg, var(--warm), #c9762f); }
+      .dot.warm { background: var(--orange-soft); }
       .body { padding: 2px 15px 15px; }
 
       /* ---- fields ------------------------------------------------------- */
@@ -124,25 +111,25 @@
         display: block;
         margin: 11px 0 5px;
         font-size: 11.5px;
-        color: var(--ink-dim);
+        color: var(--on-ink-dim);
       }
       .body > label:first-child, .body > .grid:first-child label { margin-top: 6px; }
       input, textarea {
         width: 100%;
-        background: rgba(255, 255, 255, 0.05);
-        color: var(--ink);
-        border: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.055);
+        color: var(--on-ink);
+        border: 1px solid var(--ink-line);
         border-radius: var(--r-sm);
         padding: 9px 11px;
         font: inherit;
         transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
       }
-      input:hover, textarea:hover { border-color: var(--line-2); }
+      input:hover, textarea:hover { border-color: var(--ink-line-2); }
       input:focus, textarea:focus {
         outline: none;
-        border-color: rgba(139, 92, 246, 0.75);
+        border-color: rgba(196, 118, 47, 0.85);
         background: rgba(255, 255, 255, 0.08);
-        box-shadow: 0 0 0 3.5px rgba(139, 92, 246, 0.17);
+        box-shadow: 0 0 0 3px rgba(196, 118, 47, 0.22);
       }
       input[type="number"] { -moz-appearance: textfield; }
       textarea { min-height: 62px; resize: vertical; line-height: 1.4; }
@@ -154,9 +141,8 @@
       .grid .field { min-width: 0; }
       .grid .field label { margin-top: 11px; }
 
-      .hint { font-size: 11px; color: var(--ink-faint); margin-top: 6px; line-height: 1.4; }
+      .hint { font-size: 11px; color: var(--on-ink-faint); margin-top: 6px; line-height: 1.4; }
 
-      /* toggle row */
       .toggle {
         display: flex;
         align-items: center;
@@ -165,31 +151,31 @@
         padding: 9px 11px;
         border-radius: var(--r-md);
         background: rgba(255, 255, 255, 0.04);
-        border: 1px solid var(--line);
+        border: 1px solid var(--ink-line);
         cursor: pointer;
         font-size: 12.5px;
-        color: var(--ink-dim);
+        color: var(--on-ink-dim);
       }
-      .toggle:hover { border-color: var(--line-2); color: var(--ink); }
-      .toggle input { width: auto; margin: 0; accent-color: var(--accent); }
+      .toggle:hover { border-color: var(--ink-line-2); color: var(--on-ink); }
+      .toggle input { width: auto; margin: 0; accent-color: var(--orange); }
 
       /* session summary */
       .session { margin-top: 2px; }
-      .session .goal { font-size: 15px; font-weight: 650; line-height: 1.3; word-break: break-word; }
-      .session .meta { font-size: 12px; color: var(--ink-faint); margin-top: 5px; line-height: 1.5; }
-      .session .left { color: #c0b0ff; font-weight: 650; font-variant-numeric: tabular-nums; }
-      .session.none .goal { color: var(--ink-faint); font-weight: 500; font-size: 13px; }
+      .session .goal { font-size: 15px; font-weight: 650; line-height: 1.3; word-break: break-word; color: var(--on-ink); }
+      .session .meta { font-size: 12px; color: var(--on-ink-faint); margin-top: 5px; line-height: 1.5; }
+      .session .left { color: var(--orange-soft); font-weight: 650; font-variant-numeric: tabular-nums; }
+      .session.none .goal { color: var(--on-ink-faint); font-weight: 500; font-size: 13px; }
 
       /* live preview of the card quote */
       .preview {
         margin-top: 9px;
         padding: 11px 13px;
         border-radius: var(--r-md);
-        background: linear-gradient(145deg, rgba(139, 92, 246, 0.16), rgba(34, 211, 238, 0.10));
-        border: 1px solid rgba(139, 92, 246, 0.28);
+        background: rgba(196, 118, 47, 0.13);
+        border: 1px solid rgba(196, 118, 47, 0.34);
         font-size: 12.5px;
         line-height: 1.45;
-        color: rgba(255, 255, 255, 0.9);
+        color: var(--on-ink);
         min-height: 38px;
         word-break: break-word;
       }
@@ -199,7 +185,7 @@
         font-size: 9.5px;
         letter-spacing: 0.1em;
         text-transform: uppercase;
-        color: var(--ink-faint);
+        color: rgba(224, 163, 102, 0.75);
         margin-bottom: 4px;
       }
 
@@ -208,57 +194,57 @@
         font: inherit;
         cursor: pointer;
         border-radius: var(--r-md);
-        border: 1px solid var(--line);
-        background: var(--glass-2);
-        color: var(--ink);
+        border: 1px solid var(--ink-line);
+        background: rgba(255, 255, 255, 0.08);
+        color: var(--on-ink);
         padding: 10px 14px;
         transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
       }
-      button:hover { background: rgba(255, 255, 255, 0.13); border-color: var(--line-2); }
+      button:hover { background: rgba(255, 255, 255, 0.14); border-color: var(--ink-line-2); }
       button:active { transform: scale(0.985); }
       button.primary {
-        background: linear-gradient(145deg, var(--accent), #6d3ff0);
+        background: var(--orange);
         border-color: transparent;
         font-weight: 650;
-        color: #fff;
-        box-shadow: 0 10px 24px rgba(109, 63, 240, 0.35);
+        color: #fffaf3;
+        box-shadow: 0 8px 18px rgba(196, 118, 47, 0.3);
       }
-      button.primary:hover { background: linear-gradient(145deg, #9a6cff, #7a4bff); }
+      button.primary:hover { background: #d3863c; }
       button.warm {
-        background: linear-gradient(145deg, var(--warm), #c9762f);
+        background: var(--orange);
         border-color: transparent;
-        color: #1a1206;
+        color: #fffaf3;
         font-weight: 650;
       }
-      button.quiet { background: transparent; color: var(--ink-faint); font-size: 11.5px; }
-      button.quiet:hover { color: var(--ink-dim); background: rgba(255, 255, 255, 0.05); }
+      button.quiet { background: transparent; color: var(--on-ink-faint); font-size: 11.5px; }
+      button.quiet:hover { color: var(--on-ink-dim); background: rgba(255, 255, 255, 0.05); }
 
       .btn-row { display: flex; gap: 8px; margin-top: 10px; }
       .btn-row > button { flex: 1; margin: 0; }
 
       .status {
         font-size: 11.5px;
-        color: var(--ink-dim);
+        color: var(--on-ink-dim);
         margin-top: 9px;
         min-height: 15px;
         word-break: break-word;
       }
-      .progress { font-size: 11.5px; color: var(--ink-dim); margin-top: 8px; white-space: pre-line; }
+      .progress { font-size: 11.5px; color: var(--on-ink-dim); margin-top: 8px; white-space: pre-line; }
 
-      /* ---- sticky save bar ---------------------------------------------- */
+      /* ---- sticky save bar (sits on cream) ------------------------------ */
       .bar {
         position: sticky;
         bottom: 0;
         z-index: 5;
         margin-top: 14px;
         padding: 11px var(--pad) 13px;
-        background: linear-gradient(0deg, rgba(10, 10, 15, 0.97), rgba(10, 10, 15, 0.6));
-        backdrop-filter: blur(16px) saturate(140%);
-        -webkit-backdrop-filter: blur(16px) saturate(140%);
-        border-top: 1px solid var(--line);
+        background: linear-gradient(0deg, rgba(246, 241, 230, 0.99), rgba(246, 241, 230, 0.7));
+        backdrop-filter: blur(14px) saturate(130%);
+        -webkit-backdrop-filter: blur(14px) saturate(130%);
+        border-top: 1px solid var(--paper-line);
       }
       .bar button { width: 100%; }
-      .bar .status { margin: 6px 0 0; text-align: center; min-height: 14px; }
+      .bar .status { margin: 6px 0 0; text-align: center; min-height: 14px; color: rgba(23, 22, 26, 0.6); }
       .tail { height: 4px; }
     </style>
   </head>
