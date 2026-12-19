@@ -33,6 +33,21 @@
   font-size: clamp(18px, 1.6vw, 26px);
   font-weight: 600;
 }
+/* The goal line: the answer you gave at the start, repeated at the moment it
+   matters. Sits between the sub-line and the timer. */
+#sg-overlay .sg-intent {
+  display: inline-block;
+  margin: 14px auto 0;
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  color: #ece9ff;
+  background: linear-gradient(145deg, rgba(139, 92, 246, 0.28), rgba(34, 211, 238, 0.16));
+  border: 1px solid rgba(139, 92, 246, 0.4);
+}
+
 #sg-overlay .sg-sub {
   margin-top: 8px;
   font-size: 14px;

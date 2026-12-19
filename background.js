@@ -169,6 +169,195 @@ chrome.storage.onChanged.addListener((_c, area) => {
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === "pomodoro") fire();
   if (a.name === "heartbeat") heartbeat();
+  if (a.name === "sessionEnd") endSession("time up");
+});
+
+/* ---------------- Deep mode: session + network rules ---------------- */
+// A session is a promise with a clock on it: why you are here, for how long, and
+// whether you need YouTube for it. While it runs, deep mode closes the surfaces
+// that have no natural end — Shorts, embeds, the home feed, channel pages and
+// playlists — using declarativeNetRequest, which acts in the browser's network
+// layer before any page script runs.
+//
+// Search stays open when the session allows lectures, and it becomes the only
+// door: there is no feed to scroll, so every video has to be asked for by name.
+
+const DEEP_RULE_BASE = 900;
+const DEEP_RULE_MAX = DEEP_RULE_BASE + 60;
+const YT = "||youtube.com";
+
+function deepRuleId() {
+  return DEEP_RULE_BASE + 1;
+}
+
+// One redirect rule. `url` is used rather than `extensionPath` so the reason can
+// travel in the query string and the block page can explain itself.
+function redirectRule(reason, condition, priority) {
+  return {
+    id: 0, // assigned by the caller
+    priority: priority || 3,
+    action: {
+      type: "redirect",
+      redirect: { url: chrome.runtime.getURL("/blocked.html?reason=" + reason) }
+    },
+    condition
+  };
+}
+
+function deepRulesFor(session) {
+  const nav = ["main_frame", "sub_frame"];
+  const out = [];
+  let id = DEEP_RULE_BASE;
+
+  const add = (reason, condition, priority) => {
+    const r = redirectRule(reason, condition, priority);
+    r.id = id++;
+    out.push(r);
+  };
+
+  // Closed in every deep session, whatever the lecture answer.
+  add("shorts", { urlFilter: YT + "/shorts", resourceTypes: nav }, 5);
+  add("embed", { urlFilter: YT + "/embed/", resourceTypes: nav }, 5);
+  add("embed", { urlFilter: "||youtube-nocookie.com/", resourceTypes: nav }, 5);
+
+  if (session.lectures !== "yes") {
+    // No lectures needed: YouTube is closed outright, search included.
+    ["||youtube.com^", "||m.youtube.com^", "||music.youtube.com^", "||youtu.be^"].forEach((f) => {
+      add("youtube", { urlFilter: f, resourceTypes: nav }, 8);
+    });
+    return out;
+  }
+
+  // Lectures needed: search is the only door. Everything that exists to be
+  // browsed is closed; /results and /watch stay open.
+  add("feed", { regexFilter: "^https?://(www\\.|m\\.)?youtube\\.com/?(\\?.*)?$", resourceTypes: nav }, 4);
+  [
+    YT + "/feed",
+    YT + "/@",
+    YT + "/channel/",
+    YT + "/playlist",
+    YT + "/gaming",
+    YT + "/hashtag/",
+    "||m.youtube.com/feed",
+    "||m.youtube.com/@",
+    "||m.youtube.com/playlist"
+  ].forEach((f) => add("feed", { urlFilter: f, resourceTypes: nav }, 4));
+
+  return out;
+}
+
+async function applyDeepRules() {
+  if (!chrome.declarativeNetRequest) return;
+  const d = await chrome.storage.local.get({ session: null });
+  const s = d.session;
+  const live = s && s.deep && s.endsAt > Date.now();
+  const rules = live ? deepRulesFor(s) : [];
+  let removeRuleIds = [];
+  try {
+    const old = await chrome.declarativeNetRequest.getDynamicRules();
+    removeRuleIds = old.filter((r) => r.id >= DEEP_RULE_BASE && r.id < DEEP_RULE_MAX).map((r) => r.id);
+  } catch (e) {
+    removeRuleIds = [];
+  }
+  try {
+    await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds, addRules: rules });
+  } catch (e) {
+    // A rejected rule must never leave the session unenforced elsewhere.
+    console.warn("FocusRakshak: could not apply deep rules", e);
+  }
+}
+
+async function getSession() {
+  const d = await chrome.storage.local.get({ session: null });
+  return d.session || null;
+}
+
+async function logSession(event, session) {
+  try {
+    await doSync({
+      type: "session",
+      date: dateOf(Date.now()),
+      ts: Date.now(),
+      kind: event,
+      what: String(session.goal || "").slice(0, 120),
+      why: String(session.reason || (session.minutes + " min" ) || "").slice(0, 120),
+      from: (session.deep ? "deep" : "normal") + "/" + (session.lectures === "yes" ? "lectures" : "no-lectures"),
+      meta: {
+        logSchema: FOCUS_LOG_SCHEMA,
+        event,
+        goal: session.goal,
+        minutes: session.minutes,
+        lectures: session.lectures,
+        deep: !!session.deep,
+        startedAt: session.startedAt,
+        endsAt: session.endsAt,
+        endedAt: event === "end" ? Date.now() : null,
+        reason: session.reason || null,
+        v: chrome.runtime.getManifest().version
+      }
+    });
+  } catch (e) {
+    /* logging never blocks a session */
+  }
+}
+
+function broadcast(msg) {
+  chrome.tabs.query({}, (tabs) => {
+    (tabs || []).forEach((t) => {
+      if (t.id == null) return;
+      chrome.tabs.sendMessage(t.id, msg, () => void chrome.runtime.lastError);
+    });
+  });
+}
+
+async function startSession(session) {
+  if (!session || !session.endsAt) return { ok: false, error: "Malformed session." };
+  await chrome.storage.local.set({ session });
+  await applyDeepRules();
+  await chrome.alarms.clear("sessionEnd");
+  chrome.alarms.create("sessionEnd", { when: Math.max(Date.now() + 1000, session.endsAt) });
+  logSession("start", session);
+  broadcast({ type: "sessionChanged" });
+  return { ok: true };
+}
+
+async function endSession(reason) {
+  const s = await getSession();
+  await chrome.storage.local.set({ session: null });
+  await applyDeepRules();
+  await chrome.alarms.clear("sessionEnd");
+  if (s) logSession("end", Object.assign({}, s, { reason: reason || "ended" }));
+  broadcast({ type: "sessionChanged" });
+  return { ok: true };
+}
+
+function openSessionPrompt() {
+  const url = chrome.runtime.getURL("session.html");
+  chrome.tabs.query({}, (tabs) => {
+    const open = (tabs || []).find((t) => t.url === url || (t.url || "").startsWith(url));
+    if (open && open.id != null) {
+      chrome.tabs.update(open.id, { active: true });
+      return;
+    }
+    chrome.tabs.create({ url });
+  });
+}
+
+// Chrome start: ask the four questions again. An expired session is closed first
+// so the rules cannot outlive the clock.
+async function onStartupPrompt() {
+  const s = await chrome.storage.sync.get(DEFAULTS);
+  if (s.promptOnStartup === false) return;
+  const sess = await getSession();
+  if (sess && sess.endsAt > Date.now()) return; // already mid-session
+  if (sess) await endSession("time up while Chrome was closed");
+  openSessionPrompt();
+}
+
+chrome.runtime.onStartup.addListener(onStartupPrompt);
+chrome.runtime.onInstalled.addListener((d) => {
+  if (d.reason === "install") openSessionPrompt();
+  applyDeepRules();
 });
 
 /* ---------------- Removal resistance ---------------- */
@@ -404,6 +593,27 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       meta: { logSchema: FOCUS_LOG_SCHEMA, v: chrome.runtime.getManifest().version }
     }).then(sendResponse);
     return true;
+  }
+
+  if (msg.type === "startSession") {
+    startSession(msg.session).then(sendResponse);
+    return true;
+  }
+
+  if (msg.type === "endSession") {
+    endSession(msg.reason || "ended from the toolbar").then(sendResponse);
+    return true;
+  }
+
+  if (msg.type === "openSessionPrompt") {
+    openSessionPrompt();
+    sendResponse({ ok: true });
+    return false;
+  }
+
+  if (msg.type === "skipSessionPrompt") {
+    sendResponse({ ok: true });
+    return false;
   }
 
   if (msg.type === "reportConfig") {

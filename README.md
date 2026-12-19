@@ -245,6 +245,38 @@ never-block list and releases the current video in one click.
 The unclassified default was changed from *entertainment* to *learning*: a wrong
 7-minute pass is far less harmful than blocking a genuine lecture at 2 minutes.
 
+## 6.5 Deep mode and sessions
+
+A **session** is the promise the extension holds you to: a goal, a length, and an
+answer to "do you need YouTube lectures?". It is set on `session.html`, which
+opens automatically on install and on every Chrome start (disable with
+`promptOnStartup`), and it ends on an alarm at `endsAt`.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `deepMode` | on | Close feeds, Shorts and embeds while the session runs |
+| `sessionMinutes` | 45 | Remembered length |
+| `sessionLectures` | no | `no` closes YouTube entirely; `yes` leaves search only |
+| `promptOnStartup` | on | Ask the four questions when Chrome starts |
+
+**What deep mode closes**, using `declarativeNetRequest` (network layer, before
+any page script runs) plus a content-script layer for YouTube's single-page
+navigations that network rules cannot see:
+
+| Surface | No lectures | Lectures allowed |
+|---|---|---|
+| `/shorts/*` | closed | closed |
+| `/embed/*`, `youtube-nocookie.com` | closed | closed |
+| home `/`, `/feed`, `/@channel`, `/channel/`, `/playlist`, `/gaming` | closed | closed |
+| `/results?search_query=` | closed | **open** |
+| `/watch` | closed | open |
+
+With no feed and no recommendations rail, a lecture has to be asked for by name —
+that is the difference between a session and a tab you drifted into. Each block
+lands on `blocked.html`, which names the door, repeats the goal and the time
+left, and offers a search box only when the session allows lectures.
+
+---
 ## 7. Pomodoro nudge
 
 Driven by the service worker (`chrome.alarms`, `periodInMinutes`), not a content

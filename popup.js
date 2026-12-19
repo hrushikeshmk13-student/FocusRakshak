@@ -39,6 +39,7 @@ chrome.storage.sync.get(DEFAULTS, (s) => {
   $("breakText").value = s.breakText || "";
   $("breakMinutes").value = s.breakMinutes;
   $("hideYouTubeSidebar").checked = !!s.hideYouTubeSidebar;
+  $("promptOnStartup").checked = s.promptOnStartup !== false;
   $("funMinutes").value = s.funMinutes;
   $("moderateMinutes").value = s.moderateMinutes;
   $("moderateDailyMinutes").value = s.moderateDailyMinutes;
@@ -221,3 +222,71 @@ $("removeExt").addEventListener("click", () => {
 });
 
 renderProgress();
+
+/* ---------------- session ---------------- */
+
+let sessionState = null;
+
+function fmtLeft(ms) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const m = Math.floor(total / 60);
+  const sec = total % 60;
+  return m + ":" + String(sec).padStart(2, "0");
+}
+
+function renderSession() {
+  const box = $("sessionBox");
+  const s = sessionState;
+  if (!s || !s.endsAt || s.endsAt <= Date.now()) {
+    box.className = "session none";
+    box.innerHTML = "<div class=\"goal\">No session running.</div><div class=\"meta\">Start one and the guard holds you to it.</div>";
+    $("endSession").disabled = true;
+    $("endSession").style.opacity = "0.45";
+    return;
+  }
+  $("endSession").disabled = false;
+  $("endSession").style.opacity = "1";
+  box.className = "session";
+  const bits = [
+    s.minutes + " min",
+    s.lectures === "yes" ? "lectures: search only" : "YouTube closed",
+    s.deep ? "deep mode" : "deep mode off"
+  ];
+  box.innerHTML =
+    '<div class="goal">' + escapeHtml(s.goal || "—") + "</div>" +
+    '<div class="meta"><span class="left">' + fmtLeft(s.endsAt - Date.now()) + "</span> left · " + bits.join(" · ") + "</div>";
+}
+
+function escapeHtml(t) {
+  return String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function loadSession() {
+  chrome.storage.local.get({ session: null }, (d) => {
+    sessionState = d.session || null;
+    renderSession();
+  });
+}
+
+chrome.storage.onChanged.addListener((c, area) => {
+  if (area === "local" && c.session) {
+    sessionState = c.session.newValue || null;
+    renderSession();
+  }
+});
+
+// A preference, not a setting to save: it applies the moment you flip it.
+$("promptOnStartup").addEventListener("change", () => {
+  chrome.storage.sync.set({ promptOnStartup: $("promptOnStartup").checked });
+});
+
+$("newSession").addEventListener("click", () => {
+  chrome.runtime.sendMessage({ type: "openSessionPrompt" }, () => window.close());
+});
+
+$("endSession").addEventListener("click", () => {
+  chrome.runtime.sendMessage({ type: "endSession", reason: "ended from the toolbar" }, () => loadSession());
+});
+
+loadSession();
+setInterval(renderSession, 1000);

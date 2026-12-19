@@ -30,6 +30,13 @@ var FOCUS_DEFAULTS = {
   passCutoffHour: 23,      // no passes from this hour...
   passResumeHour: 6,       // ...until this hour
 
+  // Deep mode / sessions. A session carries the goal, the length and whether
+  // YouTube lectures are needed; deep mode closes the surfaces that have no end.
+  deepMode: true,
+  sessionMinutes: 45,
+  sessionLectures: "no", // "no" closes YouTube entirely; "yes" leaves search only
+  promptOnStartup: true,
+
   syncUrl: "",
   pomodoroEnabled: true,
   pomodoroMinutes: 20,

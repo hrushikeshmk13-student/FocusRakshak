@@ -129,8 +129,100 @@ function pageMeta(extra) {
   return Object.assign(base, extra || {});
 }
 
+// ---- Session intent -------------------------------------------------------
+// A deep-mode session carries the goal, the length and whether YouTube lectures
+// are needed. The card repeats the goal back, so the answer you gave is the one
+// you are held to.
+
+let session = null;
+let leavingForBlock = false;
+
+function sessionLive() {
+  return !!(session && session.endsAt && session.endsAt > Date.now());
+}
+
+function sessionLeftMin() {
+  if (!sessionLive()) return 0;
+  return Math.max(0, Math.round((session.endsAt - Date.now()) / 60000));
+}
+
+function sessionQuote() {
+  if (sessionLive() && session.quote) return session.quote;
+  return settings.quote || DEFAULTS.quote;
+}
+
+function intentText() {
+  if (!sessionLive()) return "";
+  const goal = String(session.goal || "").trim();
+  if (!goal) return "";
+  const left = sessionLeftMin();
+  return left > 0 ? "Here for: " + goal + " \u00b7 " + left + " min left" : "Time is up: " + goal;
+}
+
+function intentLine() {
+  const el = document.createElement("div");
+  el.className = "sg-intent";
+  el.textContent = intentText();
+  return el;
+}
+
+// Paths a deep session closes on YouTube. declarativeNetRequest already stops a
+// typed or pasted link; this catches the single-page navigations it cannot see
+// (clicking a Short, the logo, a sidebar card).
+const DEEP_CLOSED = [
+  /^\/$/,
+  /^\/feed(\/|$)/,
+  /^\/@/,
+  /^\/channel\//,
+  /^\/playlist/,
+  /^\/gaming(\/|$)/,
+  /^\/hashtag\//
+];
+
+function deepReason() {
+  if (!sessionLive() || !session.deep) return null;
+  if (!/(^|\.)youtube\.com$/.test(location.hostname)) return null;
+  const p = location.pathname;
+  if (/^\/shorts(\/|$)/.test(p)) return "shorts";
+  if (/^\/embed\//.test(p)) return "embed";
+  if (session.lectures !== "yes") return "youtube";
+  if (DEEP_CLOSED.some((re) => re.test(p))) return "feed";
+  return null;
+}
+
+function enforceDeep() {
+  if (leavingForBlock) return;
+  const reason = deepReason();
+  if (!reason) return;
+  leavingForBlock = true;
+  location.replace(chrome.runtime.getURL("blocked.html?reason=" + reason));
+}
+
+// Named apart from the site-session loader below, which also owns "loadSession".
+function refreshSession() {
+  chrome.storage.local.get({ session: null }, (d) => {
+    session = d.session || null;
+    applyYtSidebar();
+    enforceDeep();
+  });
+}
+
+chrome.storage.onChanged.addListener((c, area) => {
+  if (area === "local" && c.session) {
+    session = c.session.newValue || null;
+    applyYtSidebar();
+    enforceDeep();
+  }
+});
+
+chrome.runtime.onMessage.addListener((msg) => {
+  if (!msg) return;
+  if (msg.type === "sessionChanged") refreshSession();
+});
+
 chrome.storage.sync.get(DEFAULTS, (s) => {
   settings = s;
+  refreshSession();
   start();
 });
 
@@ -436,14 +528,18 @@ function addAllowChannelButton(channel) {
 }
 
 function applyYtSidebar() {
+  // Deep mode always hides the recommendations rail: with no "up next" column
+  // there is no next video, which is the point.
+  const deep = sessionLive() && session.deep;
   const on =
-    !!settings.hideYouTubeSidebar && /(^|\.)youtube\.com$/.test(location.hostname);
+    (!!settings.hideYouTubeSidebar || deep) && /(^|\.)youtube\.com$/.test(location.hostname);
   document.documentElement.classList.toggle("sg-hide-yt-sidebar", on);
 }
 
 function beat() {
   if (document.visibilityState !== "visible") return;
   rolloverIfNeeded();
+  enforceDeep();
   visibleSeconds++;
   if (visibleSeconds % 5 === 0) {
     persistSession();
@@ -628,7 +724,7 @@ function showAlert(reason) {
 
   const quote = document.createElement("div");
   quote.className = "sg-quote";
-  quote.textContent = settings.quote;
+  quote.textContent = sessionQuote();
 
   const question = document.createElement("div");
   question.className = "sg-question";
@@ -677,6 +773,8 @@ function showAlert(reason) {
   report.addEventListener("click", () => window.open(chrome.runtime.getURL("report.html"), "_blank"));
 
   card.append(quote, question, sub, timer, subject, actions, passes, note, journal, report);
+  // The goal you set, repeated at the moment it matters.
+  if (sessionLive() && intentText()) card.insertBefore(intentLine(), timer);
   overlay.appendChild(card);
   (document.body || document.documentElement).appendChild(overlay);
 

@@ -41,6 +41,37 @@ types say what the extension was doing at the time.
 No guard behaviour changed: same triggers, same thresholds, same classifier.
 This release only adds rows.
 
+### Deep mode, sessions and the first-run questions
+
+- **A session is the unit of intent.** Why you are here, for how long, and whether
+  you need YouTube lectures. It lives in `chrome.storage.local`, ends on a
+  `chrome.alarms` deadline, and is written to the Sheet as `type=session`
+  (start and end, with goal, minutes, lectures and deep).
+- **First-run setup is the same page.** On install, `session.html` opens with
+  nothing pre-selected: pick a goal (or type one), pick a length, answer the
+  lecture question, choose a line for the card from five, or write your own.
+  On later Chrome starts it reopens and restores the last answers, so a session
+  is two clicks.
+- **The card repeats the goal back.** The alert card now carries
+  `Here for: <goal> · <n> min left`, uses the session's line instead of the
+  stored quote, and deep mode always hides the YouTube recommendations rail.
+- **Deep mode closes what has no end**, via `declarativeNetRequest` in the
+  network layer, before any page script runs:
+  - `/shorts/*` — closed in every deep session, whatever the lecture answer.
+  - `/embed/*` and `youtube-nocookie.com` — the same video in a frame is still
+    the same video, so frames are closed too.
+  - **No lectures** → every youtube.com page, search included.
+  - **Lectures allowed** → search is the only door: home, `/feed`, `@channel`,
+    `/channel/`, `/playlist`, `/gaming` and `/hashtag/` are closed; `/results`
+    and `/watch` stay open, and with no feed there is no next video to fall into.
+  - Single-page navigations (clicking a Short, the logo, a sidebar card) are
+    caught by the content script, which `declarativeNetRequest` cannot see.
+- **Every block explains itself.** The redirect lands on `blocked.html`, which
+  names the door that was closed, repeats the goal and the time left, and — only
+  when the session allows lectures — offers one way forward: a search box.
+- Popup gains a live session card: goal, countdown, lecture answer, and
+  New/End buttons.
+
 ### Popup, Pomodoro and the default line
 
 - **Popup rebuilt in glass.** 366 px wide, gradient backdrop on a fixed layer,
