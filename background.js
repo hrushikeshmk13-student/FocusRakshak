@@ -186,10 +186,6 @@ const DEEP_RULE_BASE = 900;
 const DEEP_RULE_MAX = DEEP_RULE_BASE + 60;
 const YT = "||youtube.com";
 
-function deepRuleId() {
-  return DEEP_RULE_BASE + 1;
-}
-
 // One redirect rule. `url` is used rather than `extensionPath` so the reason can
 // travel in the query string and the block page can explain itself.
 function redirectRule(reason, condition, priority) {
@@ -345,19 +341,35 @@ function openSessionPrompt() {
 
 // Chrome start: ask the four questions again. An expired session is closed first
 // so the rules cannot outlive the clock.
+// Runs at every browser start and after every install, whatever the prompt
+// setting says. A session that expired while Chrome was closed must not leave
+// its network rules standing — that would close YouTube with nothing on screen
+// to explain why, and no session left to end.
+async function reconcileSession() {
+  const sess = await getSession();
+  if (sess && sess.endsAt <= Date.now()) {
+    await endSession("time up while Chrome was closed");
+  } else {
+    // Self-healing: re-assert the rules for a session that is still running,
+    // in case a previous apply failed or the extension was reloaded.
+    await applyDeepRules();
+  }
+  return getSession();
+}
+
 async function onStartupPrompt() {
+  await reconcileSession();
   const s = await chrome.storage.sync.get(DEFAULTS);
   if (s.promptOnStartup === false) return;
   const sess = await getSession();
-  if (sess && sess.endsAt > Date.now()) return; // already mid-session
-  if (sess) await endSession("time up while Chrome was closed");
+  if (sess) return; // already mid-session
   openSessionPrompt();
 }
 
 chrome.runtime.onStartup.addListener(onStartupPrompt);
-chrome.runtime.onInstalled.addListener((d) => {
+chrome.runtime.onInstalled.addListener(async (d) => {
+  await reconcileSession();
   if (d.reason === "install") openSessionPrompt();
-  applyDeepRules();
 });
 
 /* ---------------- Removal resistance ---------------- */

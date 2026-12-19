@@ -71,6 +71,12 @@ This release only adds rows.
   when the session allows lectures — offers one way forward: a search box.
 - Popup gains a live session card: goal, countdown, lecture answer, and
   New/End buttons.
+- **Fixed before release: an expired session could leave YouTube closed.** The
+  startup path returned early when `promptOnStartup` was off, before it cleared a
+  session that had expired while Chrome was shut — so the dynamic rules stayed
+  standing with no session left to end and nothing on screen to explain it.
+  Startup now always reconciles first (clear if expired, re-assert if still
+  running) and only then decides whether to ask the four questions.
 
 ### Popup, Pomodoro and the default line
 
