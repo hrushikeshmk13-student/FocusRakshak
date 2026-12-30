@@ -12,9 +12,9 @@ A Chrome/Edge extension (Manifest V3, unpacked) that:
 - keeps a **local journal** of what pulled you away;
 - optionally **syncs to a Google Sheet** so a weekly analysis can read it.
 
-Current version: **1.8.3** (shown in the popup title and journal footer).
+Current version: **1.8.4** (shown in the popup title and journal footer).
 
-**Next release ships as 1.8.4.** See [CHANGELOG.md](CHANGELOG.md) for the rule and
+**Next release ships as 1.8.5.** See [CHANGELOG.md](CHANGELOG.md) for the rule and
 the history.
 
 > There is a separate Android build of this project. It is **not** covered by this

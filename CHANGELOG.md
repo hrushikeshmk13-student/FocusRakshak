@@ -2,7 +2,7 @@
 
 ## Version rule
 
-1.7.19 → 1.8 → 1.8.1 → 1.8.2 (shipped). **The release after 1.8.2 ships as 1.8.3.**
+1.7.19 → 1.8 → 1.8.1 → 1.8.2 → 1.8.3 (shipped). **The release after 1.8.3 ships as 1.8.4.**
 
 The patch number is not rolled on automatically.
 
@@ -10,6 +10,37 @@ The patch number is not rolled on automatically.
 (`popup.js`), the journal footer (`journal.js`) and the report page all read the
 version from `chrome.runtime.getManifest()`, so bumping the manifest is the only
 edit a release needs.
+
+## 1.8.4 — 2026-12-30
+
+**Deep mode stops being soft.** Eight holes were left after 1.8.3: the way out was
+one click, blocked attempts left no row, search was unguarded, and the rules
+stopped at YouTube.
+
+- **Blocked attempts are logged.** `blocked.html` now writes one `type=blocked`
+  row per landing (reason, goal, minutes left, the URL you came from). The Sheet
+  can finally tell "never tempted" from "blocked twenty times".
+- **Ending a session costs something** (`endpact.js`). Both the popup and the
+  block page now ask you to type the goal back and wait five seconds before the
+  session ends — an effort pact for the one moment you should not trust yourself.
+- **Turning deep mode off at the start waits too.** The start button on
+  `session.html` counts down five seconds and says what it is about to do.
+- **"Allow this channel" is session-scoped.** From a block card it now adds the
+  channel to the session, not to the permanent list, and it is logged
+  (`type=allow_channel`). Outside a session it stays permanent.
+- **The search page is guarded.** In deep mode every result card is classified
+  before you click; a distraction result is hidden. The Shorts filter chip is
+  hidden too.
+- **A /watch page must come from a search.** In lectures mode a video is allowed
+  only if you reached it from `/results` (or from another video in the same tab);
+  a typed or pasted link lands on the `video` block page.
+- **The classifier matches whole words.** "fun" no longer matches "function",
+  "cell" no longer matches "excellent"; and "system" only counts when another
+  education keyword has already matched.
+- **Deep mode reaches past YouTube.** The home and scroll feeds of Instagram,
+  X/Twitter, Facebook, Reddit and Snapchat are closed while the session runs
+  (`FOCUS_DEEP.otherFeeds`); the rest of each site stays open. `music.youtube.com`
+  is in the home-page rule too.
 
 ## 1.8.3 — 2026-12-30
 

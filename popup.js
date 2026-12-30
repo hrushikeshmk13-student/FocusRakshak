@@ -285,7 +285,16 @@ $("newSession").addEventListener("click", () => {
 });
 
 $("endSession").addEventListener("click", () => {
-  chrome.runtime.sendMessage({ type: "endSession", reason: "ended from the toolbar" }, () => loadSession());
+  // The override costs something: type the goal back, then wait five seconds.
+  if ($("endPact").firstChild) return;
+  $("endPact").append(
+    buildEndPact(sessionState, () => {
+      chrome.runtime.sendMessage({ type: "endSession", reason: "ended from the toolbar" }, () => {
+        $("endPact").textContent = "";
+        loadSession();
+      });
+    })
+  );
 });
 
 loadSession();

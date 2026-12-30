@@ -169,10 +169,42 @@ function intentLine() {
 // The paths a deep session closes live in deep.js — the same table the service
 // worker turns into network rules, so the two layers cannot disagree about
 // which door is shut.
+//
+// A /watch page is allowed only when it was reached from a search: deep mode
+// guards how you got to a video, not only the path. sessionStorage remembers
+// the video for this tab across a reload; document.referrer covers a fresh load
+// from the results page or another video.
+const WATCH_OK_KEY = "sg-watch-ok";
+
+function markWatchOk(vid) {
+  if (!vid) return;
+  try {
+    sessionStorage.setItem(WATCH_OK_KEY, vid);
+  } catch (e) {
+    /* storage can be unavailable in private mode */
+  }
+}
+
+function watchProvenanceOk(vid) {
+  if (!vid) return true;
+  try {
+    return sessionStorage.getItem(WATCH_OK_KEY) === vid;
+  } catch (e) {
+    return false;
+  }
+}
+
 function deepReason() {
   if (!sessionLive() || !session.deep) return null;
-  if (!FOCUS_DEEP.isYouTube(location.hostname)) return null;
-  return FOCUS_DEEP.reasonFor(location.pathname, session);
+  if (FOCUS_DEEP.isYouTube(location.hostname)) {
+    const r = FOCUS_DEEP.reasonFor(location.pathname, session);
+    if (r) return r;
+    if (session.lectures === "yes" && location.pathname === "/watch" && !watchProvenanceOk(currentVideoId()))
+      return "video";
+    return null;
+  }
+  // The same session closes the scroll feeds outside YouTube (deep.js otherFeeds).
+  return FOCUS_DEEP.otherReason(location.hostname, location.pathname, session);
 }
 
 function enforceDeep() {
@@ -188,18 +220,31 @@ function enforceDeep() {
 // ends. Clicking the toggle is what YouTube itself reads, so the choice sticks.
 function deepAutoplayOff() {
   if (!(sessionLive() && session.deep)) return;
-  const btn = document.querySelector("#movie_player .ytp-autonav-toggle-button");
-  if (btn && btn.getAttribute("aria-checked") === "true") btn.click();
+  const btns = document.querySelectorAll(
+    "#movie_player .ytp-autonav-toggle-button, .ytm-autonav-toggle-button-container button"
+  );
+  btns.forEach((btn) => {
+    const on = btn.getAttribute("aria-checked") === "true" || btn.getAttribute("aria-pressed") === "true";
+    if (on) btn.click();
+  });
 }
 
 // YouTube navigates without reloading the page, and declarativeNetRequest never
 // sees a pushState navigation. The 1-second beat used to be the only thing that
 // caught them, so a Short clicked in search played for up to a second first.
 // YouTube's own navigation event fires the moment the URL has changed.
+let lastPath = location.pathname;
+
 function deepCheck() {
+  const p = location.pathname;
+  // Search results are the one place a video may be opened from.
+  if (p === "/watch" && lastPath === "/results") markWatchOk(currentVideoId());
+  lastPath = p;
   enforceDeep();
   deepAutoplayOff();
   applyYtSidebar();
+  startSearchObserver();
+  searchGuard();
 }
 
 document.addEventListener("yt-navigate-start", deepCheck);
@@ -211,14 +256,28 @@ document.addEventListener("playing", deepAutoplayOff, true);
 function refreshSession() {
   chrome.storage.local.get({ session: null }, (d) => {
     session = d.session || null;
+    // First load of a /watch page: a fresh tab opened from the results page (or
+    // a reload) carries that page as the referrer. Marked once, at load, so a
+    // later click on a related video cannot borrow the same referrer.
+    if (
+      location.pathname === "/watch" &&
+      /^https?:\/\/(www\.|m\.)?youtube\.com\/(results|watch)/.test(document.referrer || "")
+    ) {
+      markWatchOk(currentVideoId());
+    }
     applyYtSidebar();
     enforceDeep();
+    startSearchObserver();
+    searchGuard();
   });
 }
 
 chrome.storage.onChanged.addListener((c, area) => {
   if (area === "local" && c.session) {
     session = c.session.newValue || null;
+    // A session that starts while a video is already open allows that video:
+    // the rule is about how you reached a video during the session.
+    if (sessionLive() && session.deep && location.pathname === "/watch") markWatchOk(currentVideoId());
     applyYtSidebar();
     enforceDeep();
   }
@@ -358,18 +417,37 @@ function readVideoMeta() {
 // Channel names that strongly imply teaching. Used when the title gives nothing.
 const CHANNEL_EDU_HINTS = ["explains", "academy", "lectures", "tutorials", "education", "school", "classes", "study", "physics", "chemistry", "math", "biology", "science", "professor"];
 
+// Keyword match on whole words: "fun" used to match "function" and "cell"
+// matched "excellent". Multi-word keys stay plain substring tests.
+function hasKeyword(text, k) {
+  const key = String(k || "").trim().toLowerCase();
+  if (!key) return false;
+  if (key.indexOf(" ") !== -1) return text.includes(key);
+  const esc = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp("(^|[^a-z0-9])" + esc + "($|[^a-z0-9])").test(text);
+}
+
+// "system" sits in the education list but is far too generic to count on its
+// own ("Solar System Explained", "Operating System Tutorial"). It counts only
+// when another education keyword has already matched.
+const WEAK_EDU = ["system"];
+
 function classifyVideo(meta) {
   const ch = meta.channel.toLowerCase();
   const text = (meta.title + " " + meta.desc).toLowerCase();
   const chHas = (list) => (list || []).some((k) => k && ch.includes(String(k).toLowerCase()));
 
   if (chHas(settings.eduChannels)) return "edu";
+  // A channel allowed from a block card is allowed for this session only.
+  if (sessionLive() && chHas(session.allowChannels)) return "edu";
   if (chHas(settings.moderateChannels)) return "moderate";
 
-  const count = (list) =>
-    (list || []).filter((k) => k && text.includes(String(k).toLowerCase())).length;
-  const edu = count(settings.eduKeywords);
-  const fun = count(settings.funKeywords);
+  const eduKeys = settings.eduKeywords || [];
+  const isWeak = (k) => WEAK_EDU.indexOf(String(k).trim().toLowerCase()) !== -1;
+  const strong = eduKeys.filter((k) => !isWeak(k) && hasKeyword(text, k)).length;
+  const weak = eduKeys.filter((k) => isWeak(k) && hasKeyword(text, k)).length;
+  const edu = strong + (strong >= 1 ? weak : 0);
+  const fun = (settings.funKeywords || []).filter((k) => hasKeyword(text, k)).length;
 
   if (fun >= 1 && fun > edu) return "fun";
   if (edu >= 2) return "edu";
@@ -379,6 +457,42 @@ function classifyVideo(meta) {
   // Unknown is treated as learning, not entertainment: a wrong 7-minute pass is
   // far less harmful than blocking a genuine lecture at 2 minutes.
   return "moderate";
+}
+
+// ---- Deep mode: the search page ------------------------------------------
+// /results is the one YouTube page a session leaves open, so it is the page
+// that most needs the classifier: every card is scored before you click, and a
+// distraction result is removed rather than merely timed.
+let searchObserver = null;
+let searchTimer = null;
+
+function searchGuard() {
+  const on =
+    sessionLive() &&
+    session.deep &&
+    FOCUS_DEEP.isYouTube(location.hostname) &&
+    location.pathname === "/results";
+  if (!on) return;
+  document.querySelectorAll("ytd-video-renderer, ytd-reel-item-renderer, ytd-rich-item-renderer").forEach((card) => {
+    if (card.classList.contains("sg-scanned")) return;
+    card.classList.add("sg-scanned");
+    const t = card.querySelector("#video-title, #video-title-link");
+    const title = t ? (t.textContent || t.getAttribute("title") || "").trim() : "";
+    if (!title) return;
+    if (classifyVideo({ channel: "", title: title, desc: "" }) === "fun") card.classList.add("sg-distraction");
+  });
+}
+
+function startSearchObserver() {
+  if (searchObserver || !FOCUS_DEEP.isYouTube(location.hostname)) return;
+  searchObserver = new MutationObserver(() => {
+    if (searchTimer) return;
+    searchTimer = setTimeout(() => {
+      searchTimer = null;
+      searchGuard();
+    }, 400);
+  });
+  searchObserver.observe(document.body || document.documentElement, { childList: true, subtree: true });
 }
 
 function ensureVideoDaily() {
@@ -517,19 +631,55 @@ function addAllowChannelButton(channel) {
 
   const b = document.createElement("button");
   b.className = "sg-back sg-allow-ch";
-  b.textContent = "Allow this channel";
+  // A channel allowed while a session runs is allowed for that session only —
+  // the list dies with the session, so one click on a block card is not a
+  // permanent exemption.
+  const scoped = sessionLive() && !!session;
+  b.textContent = scoped ? "Allow for this session" : "Allow this channel";
   b.addEventListener("click", () => {
+    const release = () => {
+      if (videoState) videoState.category = "edu";
+      if (videoState && videoDaily && videoDaily.byId[videoState.id]) {
+        videoDaily.byId[videoState.id].category = "edu";
+        chrome.storage.local.set({ videoDaily });
+      }
+      hideBlock();
+    };
+
+    if (scoped) {
+      chrome.storage.local.get({ session: null }, (d) => {
+        const s = d.session;
+        if (!s) return;
+        const list = (s.allowChannels || []).slice();
+        if (!list.some((c) => String(c).toLowerCase() === channel.toLowerCase())) list.push(channel);
+        chrome.storage.local.set({ session: Object.assign({}, s, { allowChannels: list }) }, release);
+        syncPost({
+          type: "allow_channel",
+          date: todayKey(),
+          ts: now(),
+          kind: "deep",
+          what: channel,
+          why: "allowed from a block card, this session only",
+          from: location.hostname,
+          meta: pageMeta({ scope: "session", channel: channel, videoId: videoState ? videoState.id : "" })
+        });
+      });
+      return;
+    }
+
     chrome.storage.sync.get({ eduChannels: [] }, (s) => {
       const list = (s.eduChannels || []).slice();
-      if (!list.some((c) => String(c).toLowerCase() === channel.toLowerCase()))
-        list.push(channel);
-      chrome.storage.sync.set({ eduChannels: list }, () => {
-        if (videoState) videoState.category = "edu";
-        if (videoState && videoDaily && videoDaily.byId[videoState.id]) {
-          videoDaily.byId[videoState.id].category = "edu";
-          chrome.storage.local.set({ videoDaily });
-        }
-        hideBlock();
+      if (!list.some((c) => String(c).toLowerCase() === channel.toLowerCase())) list.push(channel);
+      chrome.storage.sync.set({ eduChannels: list }, release);
+      syncPost({
+        type: "allow_channel",
+        date: todayKey(),
+        ts: now(),
+        kind: "video",
+        what: channel,
+        why: "allowed permanently from a block card",
+        from: location.hostname,
+        meta: pageMeta({ scope: "permanent", channel: channel, videoId: videoState ? videoState.id : "" })
       });
     });
   });
@@ -557,6 +707,7 @@ function beat() {
   if (visibleSeconds % 5 === 0) {
     persistSession();
     applyYtSidebar();
+    searchGuard();
   }
 
   // Strict block wins over everything.

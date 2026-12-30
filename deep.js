@@ -24,7 +24,7 @@ var FOCUS_DEEP = {
   // Closed only when the session allows lectures: search (/results) and watch
   // (/watch) stay open; everything built to be browsed does not.
   browse: [
-    { reason: "feed", path: /^\/$/, regex: "^https?://(www\\.|m\\.)?youtube\\.com/?(\\?.*)?$" },
+    { reason: "feed", path: /^\/$/, regex: "^https?://((www|m|music)\\.)?youtube\\.com/?(\\?.*)?$" },
     { reason: "feed", path: /^\/feed(\/|$)/, filters: ["||youtube.com/feed", "||m.youtube.com/feed"] },
     { reason: "feed", path: /^\/@/, filters: ["||youtube.com/@", "||m.youtube.com/@"] },
     { reason: "feed", path: /^\/channel\//, filters: ["||youtube.com/channel/"] },
@@ -33,8 +33,34 @@ var FOCUS_DEEP = {
     { reason: "feed", path: /^\/hashtag\//, filters: ["||youtube.com/hashtag/"] }
   ],
 
+  // Surfaces outside YouTube with no natural end. Deep mode is not YouTube-only:
+  // these homes and scroll feeds are closed too, while the rest of each site
+  // (messages, a profile, a search) stays reachable.
+  otherFeeds: [
+    { host: "instagram.com", paths: [/^\/$/, /^\/reels(\/|$)/, /^\/explore(\/|$)/] },
+    { host: "x.com", paths: [/^\/$/, /^\/home(\/|$)/] },
+    { host: "twitter.com", paths: [/^\/$/, /^\/home(\/|$)/] },
+    { host: "facebook.com", paths: [/^\/$/] },
+    { host: "reddit.com", paths: [/^\/$/, /^\/r\/popular(\/|$)/] },
+    { host: "snapchat.com", paths: [/^\/$/, /^\/web(\/|$)/] }
+  ],
+
   isYouTube: function (host) {
     return /(^|\.)youtube\.com$/.test(host || "");
+  },
+
+  // The same question for the sites above: a reason, or null when open.
+  otherReason: function (host, pathname, session) {
+    if (!session || !session.deep) return null;
+    var h = String(host || "").toLowerCase().replace(/^www\./, "");
+    for (var i = 0; i < this.otherFeeds.length; i++) {
+      var f = this.otherFeeds[i];
+      if (h !== f.host && !h.endsWith("." + f.host)) continue;
+      for (var j = 0; j < f.paths.length; j++) {
+        if (f.paths[j].test(pathname)) return "feed";
+      }
+    }
+    return null;
   },
 
   // The reason this path is closed in this session, or null when it is open.

@@ -286,3 +286,12 @@ html.sg-deep .ytp-cards-teaser,
 html.sg-deep .ytp-suggested-action {
   display: none !important;
 }
+
+/* Deep mode: a search result the classifier calls distraction is removed before
+   the click, not timed after it. The Shorts filter chip goes too. */
+html.sg-deep ytd-video-renderer.sg-distraction,
+html.sg-deep ytd-rich-item-renderer.sg-distraction,
+html.sg-deep ytd-reel-item-renderer.sg-distraction,
+html.sg-deep yt-chip-cloud-chip-renderer:has(yt-formatted-string[title="Shorts"]) {
+  display: none !important;
+}

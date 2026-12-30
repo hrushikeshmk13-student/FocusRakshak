@@ -42,6 +42,52 @@ $("sub").textContent = copy.sub;
 
 let session = null;
 let ticker = null;
+let logged = false;
+
+// Local calendar date, the same key the rest of the extension uses.
+function todayKey() {
+  const d = new Date();
+  return (
+    d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0")
+  );
+}
+
+// Every landing on this page is one row: the only record of how often a door
+// was tried. Without it the Sheet cannot tell "never tempted" from "blocked
+// twenty times".
+function logBlocked() {
+  if (logged) return;
+  logged = true;
+  try {
+    chrome.runtime.sendMessage(
+      {
+        type: "sync",
+        payload: {
+          type: "blocked",
+          date: todayKey(),
+          ts: Date.now(),
+          kind: "deep",
+          what: reason,
+          why: copy.head,
+          from: (session && session.goal ? session.goal : "").slice(0, 120),
+          meta: {
+            logSchema: 1,
+            v: chrome.runtime.getManifest().version,
+            reason: reason,
+            blockedUrl: (document.referrer || "").slice(0, 300),
+            goal: session ? session.goal : null,
+            minutes: session ? session.minutes : null,
+            lectures: session ? session.lectures : null,
+            leftMinutes: session ? Math.max(0, Math.round((session.endsAt - Date.now()) / 60000)) : null
+          }
+        }
+      },
+      () => void chrome.runtime.lastError
+    );
+  } catch (e) {
+    /* logging never blocks the page */
+  }
+}
 
 function fmt(ms) {
   const s = Math.max(0, Math.round(ms / 1000));
@@ -77,6 +123,7 @@ function load() {
   chrome.storage.local.get({ session: null }, (d) => {
     session = d.session || null;
     render();
+    logBlocked();
   });
 }
 
@@ -105,9 +152,16 @@ $("study").addEventListener("click", () => {
 });
 
 $("end").addEventListener("click", () => {
-  chrome.runtime.sendMessage({ type: "endSession", reason: "ended from the block page" }, () => {
-    load();
-  });
+  // The override costs something: type the goal back, then wait five seconds.
+  if ($("endPact").firstChild) return;
+  $("endPact").append(
+    buildEndPact(session, () => {
+      chrome.runtime.sendMessage({ type: "endSession", reason: "ended from the block page" }, () => {
+        $("endPact").textContent = "";
+        load();
+      });
+    })
+  );
 });
 
 load();

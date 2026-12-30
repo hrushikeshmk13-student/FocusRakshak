@@ -157,7 +157,28 @@ $("quote").addEventListener("input", () => {
   }
 });
 
-$("deep").addEventListener("change", () => (state.deep = $("deep").checked));
+let deepOffAt = 0;
+
+$("deep").addEventListener("change", () => {
+  state.deep = $("deep").checked;
+  // Turning deep mode off is an override too: the guard drops to a warning, so
+  // the button waits five seconds before it will start that way.
+  deepOffAt = state.deep ? 0 : Date.now() + 5000;
+});
+
+// The start button says what it is about to do, and will not start a session
+// without deep mode until the wait has passed.
+setInterval(() => {
+  const btn = $("start");
+  if (state.deep) {
+    btn.disabled = false;
+    btn.textContent = "Start the session";
+    return;
+  }
+  const left = Math.ceil((deepOffAt - Date.now()) / 1000);
+  btn.disabled = left > 0;
+  btn.textContent = left > 0 ? "Deep mode off \u2014 starting in " + left + " s" : "Start without deep mode";
+}, 250);
 
 /* ---------------- start ---------------- */
 
