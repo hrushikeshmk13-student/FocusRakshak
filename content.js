@@ -166,28 +166,13 @@ function intentLine() {
   return el;
 }
 
-// Paths a deep session closes on YouTube. declarativeNetRequest already stops a
-// typed or pasted link; this catches the single-page navigations it cannot see
-// (clicking a Short, the logo, a sidebar card).
-const DEEP_CLOSED = [
-  /^\/$/,
-  /^\/feed(\/|$)/,
-  /^\/@/,
-  /^\/channel\//,
-  /^\/playlist/,
-  /^\/gaming(\/|$)/,
-  /^\/hashtag\//
-];
-
+// The paths a deep session closes live in deep.js — the same table the service
+// worker turns into network rules, so the two layers cannot disagree about
+// which door is shut.
 function deepReason() {
   if (!sessionLive() || !session.deep) return null;
-  if (!/(^|\.)youtube\.com$/.test(location.hostname)) return null;
-  const p = location.pathname;
-  if (/^\/shorts(\/|$)/.test(p)) return "shorts";
-  if (/^\/embed\//.test(p)) return "embed";
-  if (session.lectures !== "yes") return "youtube";
-  if (DEEP_CLOSED.some((re) => re.test(p))) return "feed";
-  return null;
+  if (!FOCUS_DEEP.isYouTube(location.hostname)) return null;
+  return FOCUS_DEEP.reasonFor(location.pathname, session);
 }
 
 function enforceDeep() {
@@ -197,6 +182,30 @@ function enforceDeep() {
   leavingForBlock = true;
   location.replace(chrome.runtime.getURL("blocked.html?reason=" + reason));
 }
+
+// Deep mode closes the "up next" door inside the player too: with autoplay on,
+// the hidden recommendations rail still plays the next video when a lecture
+// ends. Clicking the toggle is what YouTube itself reads, so the choice sticks.
+function deepAutoplayOff() {
+  if (!(sessionLive() && session.deep)) return;
+  const btn = document.querySelector("#movie_player .ytp-autonav-toggle-button");
+  if (btn && btn.getAttribute("aria-checked") === "true") btn.click();
+}
+
+// YouTube navigates without reloading the page, and declarativeNetRequest never
+// sees a pushState navigation. The 1-second beat used to be the only thing that
+// caught them, so a Short clicked in search played for up to a second first.
+// YouTube's own navigation event fires the moment the URL has changed.
+function deepCheck() {
+  enforceDeep();
+  deepAutoplayOff();
+  applyYtSidebar();
+}
+
+document.addEventListener("yt-navigate-start", deepCheck);
+document.addEventListener("yt-navigate-finish", deepCheck);
+// Media events do not bubble: capture them to hear the player's <video>.
+document.addEventListener("playing", deepAutoplayOff, true);
 
 // Named apart from the site-session loader below, which also owns "loadSession".
 function refreshSession() {
@@ -534,6 +543,10 @@ function applyYtSidebar() {
   const on =
     (!!settings.hideYouTubeSidebar || deep) && /(^|\.)youtube\.com$/.test(location.hostname);
   document.documentElement.classList.toggle("sg-hide-yt-sidebar", on);
+  // sg-deep switches on the Shorts-hiding CSS: the network rules close
+  // /shorts, but the Shorts shelf and the Shorts cards that YouTube renders
+  // inside the search results and the watch page are only reachable by CSS.
+  document.documentElement.classList.toggle("sg-deep", deep && FOCUS_DEEP.isYouTube(location.hostname));
 }
 
 function beat() {
@@ -980,7 +993,7 @@ function showBlock(titleText, msgText) {
 
   const sub = document.createElement("div");
   sub.className = "sg-sub";
-  sub.textContent = settings.quote;
+  sub.textContent = sessionQuote();
 
   const actions = document.createElement("div");
   actions.className = "sg-actions";

@@ -25,10 +25,22 @@
       ],
       "js": [
         "defaults.js",
+        "deep.js",
         "content.js"
       ],
       "run_at": "document_idle",
       "all_frames": false
+    },
+    {
+      "matches": [
+        "*://*.youtube.com/*"
+      ],
+      "js": [
+        "deep.js",
+        "deep-frame.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
     }
   ],
   "action": {

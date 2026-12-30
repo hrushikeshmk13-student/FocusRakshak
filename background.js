@@ -1,7 +1,7 @@
 // FocusRakshak service worker — Pomodoro nudge + Google Sheet sync transport.
 
 // Classic worker: pull in the shared defaults before anything reads them.
-importScripts("defaults.js");
+importScripts("defaults.js", "deep.js");
 
 const DEFAULTS = FOCUS_DEFAULTS;
 
@@ -182,9 +182,9 @@ chrome.alarms.onAlarm.addListener((a) => {
 // Search stays open when the session allows lectures, and it becomes the only
 // door: there is no feed to scroll, so every video has to be asked for by name.
 
-const DEEP_RULE_BASE = 900;
-const DEEP_RULE_MAX = DEEP_RULE_BASE + 60;
-const YT = "||youtube.com";
+// The closed paths live in deep.js — one table, shared with the content script
+// and the frame guard, so the network layer and the single-page check can
+// never disagree about which door is shut.
 
 // One redirect rule. `url` is used rather than `extensionPath` so the reason can
 // travel in the query string and the block page can explain itself.
@@ -203,7 +203,7 @@ function redirectRule(reason, condition, priority) {
 function deepRulesFor(session) {
   const nav = ["main_frame", "sub_frame"];
   const out = [];
-  let id = DEEP_RULE_BASE;
+  let id = FOCUS_DEEP.BASE_ID;
 
   const add = (reason, condition, priority) => {
     const r = redirectRule(reason, condition, priority);
@@ -211,10 +211,14 @@ function deepRulesFor(session) {
     out.push(r);
   };
 
+  // One table entry → one regex rule and/or its substring filters.
+  const addEntry = (e, priority) => {
+    if (e.regex) add(e.reason, { regexFilter: e.regex, resourceTypes: nav }, priority);
+    (e.filters || []).forEach((f) => add(e.reason, { urlFilter: f, resourceTypes: nav }, priority));
+  };
+
   // Closed in every deep session, whatever the lecture answer.
-  add("shorts", { urlFilter: YT + "/shorts", resourceTypes: nav }, 5);
-  add("embed", { urlFilter: YT + "/embed/", resourceTypes: nav }, 5);
-  add("embed", { urlFilter: "||youtube-nocookie.com/", resourceTypes: nav }, 5);
+  FOCUS_DEEP.always.forEach((e) => addEntry(e, 5));
 
   if (session.lectures !== "yes") {
     // No lectures needed: YouTube is closed outright, search included.
@@ -226,18 +230,7 @@ function deepRulesFor(session) {
 
   // Lectures needed: search is the only door. Everything that exists to be
   // browsed is closed; /results and /watch stay open.
-  add("feed", { regexFilter: "^https?://(www\\.|m\\.)?youtube\\.com/?(\\?.*)?$", resourceTypes: nav }, 4);
-  [
-    YT + "/feed",
-    YT + "/@",
-    YT + "/channel/",
-    YT + "/playlist",
-    YT + "/gaming",
-    YT + "/hashtag/",
-    "||m.youtube.com/feed",
-    "||m.youtube.com/@",
-    "||m.youtube.com/playlist"
-  ].forEach((f) => add("feed", { urlFilter: f, resourceTypes: nav }, 4));
+  FOCUS_DEEP.browse.forEach((e) => addEntry(e, 4));
 
   return out;
 }
@@ -251,7 +244,7 @@ async function applyDeepRules() {
   let removeRuleIds = [];
   try {
     const old = await chrome.declarativeNetRequest.getDynamicRules();
-    removeRuleIds = old.filter((r) => r.id >= DEEP_RULE_BASE && r.id < DEEP_RULE_MAX).map((r) => r.id);
+    removeRuleIds = old.filter((r) => r.id >= FOCUS_DEEP.BASE_ID && r.id < FOCUS_DEEP.MAX_ID).map((r) => r.id);
   } catch (e) {
     removeRuleIds = [];
   }

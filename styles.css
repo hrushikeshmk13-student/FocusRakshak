@@ -257,3 +257,32 @@ html.sg-hide-yt-sidebar ytd-watch-flexy #primary {
 html.sg-hide-yt-sidebar ytd-watch-flexy #columns {
   max-width: none !important;
 }
+
+/* ---- Deep mode: no Shorts anywhere the session leaves open ----
+   The network rules close /shorts; this closes the Shorts YouTube still renders
+   inside the pages a session allows — the search results shelf, the Shorts
+   cards mixed into results, the watch page, the guide. display:none (not
+   removal) keeps the page's virtual scroller from re-requesting the same page
+   in a loop, and it reverses cleanly when the session ends. */
+html.sg-deep ytd-reel-shelf-renderer,
+html.sg-deep ytd-rich-shelf-renderer[is-shorts],
+html.sg-deep ytd-reel-item-renderer,
+html.sg-deep ytd-video-renderer:has(a[href^="/shorts"]),
+html.sg-deep ytd-grid-video-renderer:has(a[href^="/shorts"]),
+html.sg-deep ytd-rich-item-renderer:has(a[href^="/shorts"]),
+html.sg-deep ytd-compact-video-renderer:has(a[href^="/shorts"]),
+html.sg-deep grid-shelf-view-model:has(a[href^="/shorts"]),
+html.sg-deep ytm-shorts-lockup-view-model,
+html.sg-deep ytd-guide-entry-renderer:has(a[title="Shorts"]),
+html.sg-deep ytd-mini-guide-entry-renderer[aria-label="Shorts"] {
+  display: none !important;
+}
+
+/* End-screen cards and the suggested-video prompt sit on top of the player:
+   the last "up next" the hidden rail does not remove. */
+html.sg-deep .ytp-ce-element,
+html.sg-deep .ytp-ce-covering-overlay,
+html.sg-deep .ytp-cards-teaser,
+html.sg-deep .ytp-suggested-action {
+  display: none !important;
+}
