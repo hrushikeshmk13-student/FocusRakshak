@@ -2,7 +2,7 @@
 
 ## Version rule
 
-1.7.19 → 1.8 → **1.8.1** (shipped). **The release after 1.8.1 ships as 1.8.2.**
+1.7.19 → 1.8 → 1.8.1 → 1.8.2 (shipped). **The release after 1.8.2 ships as 1.8.3.**
 
 The patch number is not rolled on automatically.
 
@@ -10,6 +10,31 @@ The patch number is not rolled on automatically.
 (`popup.js`), the journal footer (`journal.js`) and the report page all read the
 version from `chrome.runtime.getManifest()`, so bumping the manifest is the only
 edit a release needs.
+
+## 1.8.3 — 2026-12-30
+
+**Deep mode now closes the doors it left open.** Deep mode was confirmed working
+on 2026-12-30. This release fixes the leaks the search page still had, and puts
+the closed paths in one place instead of two.
+
+- **The Shorts shelf on the search page is hidden.** The network rules closed
+  `/shorts`, but the Shorts shelf and the Shorts cards that YouTube renders
+  inside `/results` and the watch page were never touched. `html.sg-deep` now
+  hides them, plus the end-screen cards and the suggested-video prompt on the
+  player.
+- **Autoplay is switched off in deep mode.** With autoplay on, the hidden
+  recommendations rail still played the next video when a lecture ended.
+- **YouTube's own navigation is the hook.** `yt-navigate-start` /
+  `yt-navigate-finish` redirect a Short the moment the URL changes, instead of
+  the next 1-second beat — which used to let a Short play for up to a second.
+- **`deep.js`: one rule table, three readers.** The service worker, the content
+  script and the new frame guard all read `FOCUS_DEEP`; `background.js` and
+  `content.js` used to keep separate copies of the closed paths that could
+  drift apart.
+- **`deep-frame.js`: the frame guard.** Runs at `document_start` in every
+  youtube.com iframe and applies the same table to the frame's own path.
+- **The block card shows the session quote** (`sessionQuote()`), not the
+  global one — the same line the alert card already showed.
 
 ## 1.8.2 — 2026-12-19
 
